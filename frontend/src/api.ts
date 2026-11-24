@@ -1,14 +1,24 @@
-import type { Alert, AlertHistory, AggregationRun, DataStatus, ImportError, ImportJob, IntersectionSummary, Overview, Trend } from './types'
+import type { Alert, AlertHistory, AggregationRun, DataStatus, ImportError, ImportJob, IntersectionSummary, Overview, Page, Trend } from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api'
 
-type Envelope<T> = { code: number | string; message: string; data: T; requestId: string }
+type Envelope<T> = { code: number | string; message: string; data: T; requestId: string; pagination?: Omit<Page<T>, 'items'> }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestEnvelope<T>(path: string, init?: RequestInit): Promise<Envelope<T>> {
   const response = await fetch(`${API_BASE}${path}`, init)
   const envelope = (await response.json()) as Envelope<T>
   if (!response.ok || envelope.code !== 0) throw new Error(envelope.message || '请求失败')
-  return envelope.data
+	return envelope
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+	return (await requestEnvelope<T>(path, init)).data
+}
+
+async function requestPage<T>(path: string): Promise<Page<T>> {
+	const envelope = await requestEnvelope<T[]>(path)
+	const pagination = envelope.pagination
+	return { items: envelope.data ?? [], total: pagination?.total ?? envelope.data?.length ?? 0, page: pagination?.page ?? 1, pageSize: pagination?.pageSize ?? envelope.data?.length ?? 0, pages: pagination?.pages ?? 0 }
 }
 
 export const api = {
@@ -30,14 +40,20 @@ export const api = {
     if (endTime) params.append('endTime', endTime)
     return request<IntersectionSummary[]>(`/dashboard/intersections/top?${params.toString()}`).then((data) => data ?? [])
   },
-  alerts: (level = 'all', status = 'all', startTime?: string, endTime?: string) => {
+  alerts: (level = 'all', status = 'all', startTime?: string, endTime?: string, page?: number, pageSize?: number) => {
     const params = new URLSearchParams()
     params.append('level', level)
     params.append('status', status)
     if (startTime) params.append('startTime', startTime)
     if (endTime) params.append('endTime', endTime)
+	if (page) params.append('page', String(page))
+	if (pageSize) params.append('pageSize', String(pageSize))
     return request<Alert[]>(`/alerts?${params.toString()}`).then((data) => data ?? [])
   },
+	alertsPage: (level = 'all', status = 'all', page = 1, pageSize = 20) => {
+		const params = new URLSearchParams({ level, status, page: String(page), pageSize: String(pageSize) })
+		return requestPage<Alert>(`/alerts?${params.toString()}`)
+	},
   updateAlert: (id: number, status: 'acknowledge' | 'resolve', operator?: string, comment?: string) => {
     const body: Record<string, any> = {}
     if (operator) body.operator = operator

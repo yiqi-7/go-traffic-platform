@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Fragment } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
@@ -57,11 +57,15 @@ function App() {
 function Shell() {
   const location = useLocation()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [mobileNavTrigger, setMobileNavTrigger] = useState<HTMLButtonElement | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
   const [dataStatus, setDataStatus] = useState<DataStatus | null>(null)
   const current = navItems.find((item) => item.to === location.pathname) ?? navItems[0]
   const isAdmin = ['/imports', '/operations'].includes(location.pathname)
+  const hasLiveEvents = Boolean(dataStatus && dataStatus.dataSources.some((source) => source.name !== 'simulator' && source.eventCount > 0))
+  const streamLabel = dataStatus?.demoEnabled ? '演示数据 · 持续更新' : hasLiveEvents ? '真实数据 · 持续接入' : '等待真实数据接入'
+  const syncLabel = refreshing ? '正在更新数据' : dataStatus?.demoEnabled ? '演示数据 · 每 5 分钟采样' : hasLiveEvents ? '真实数据 · 按事件接入' : '真实数据 · 暂无事件'
   const refreshData = () => {
     setRefreshing(true)
     setRefreshKey((value) => value + 1)
@@ -75,6 +79,15 @@ function Shell() {
   }, [refreshKey])
 
   useEffect(() => {
+    if (!mobileNavOpen) return undefined
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setMobileNavOpen(false); mobileNavTrigger?.focus() }
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [mobileNavOpen, mobileNavTrigger])
+
+  useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
     const intro = createTimeline({ defaults: { ease: 'out(4)', duration: 620 } })
     intro.add('.page-wrap > *', { opacity: [0, 1], y: [14, 0] }, stagger(65))
@@ -83,12 +96,12 @@ function Shell() {
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${mobileNavOpen ? 'is-open' : ''}`}>
+      <aside id="primary-sidebar" className={`sidebar ${mobileNavOpen ? 'is-open' : ''}`} aria-label="主导航">
         <div className="brand-lockup">
           <div className="brand-mark"><span /><span /><span /></div>
           <div><div className="brand-name">潮汐</div><div className="brand-subtitle">交通运行分析</div></div>
         </div>
-        <div className="side-context"><span className="live-dot" /> {dataStatus?.demoEnabled ? '演示数据 · 持续更新' : '实时数据 · 持续更新'} <span className="context-time">1m / 5m</span></div>
+        <div className="side-context"><span className="live-dot" /> {streamLabel} <span className="context-time">1m / 5m</span></div>
         <nav className="side-nav">
           <div className="nav-group-label">分析看板</div>
           {navItems.filter((item) => item.section === '分析看板').map((item) => <SidebarLink key={item.to} item={item} onClick={() => setMobileNavOpen(false)} />)}
@@ -100,16 +113,16 @@ function Shell() {
           <div className="user-card"><div className="avatar">林</div><div><strong>林默</strong><span>运营分析师</span></div><Settings2 size={16} /></div>
         </div>
       </aside>
-      {mobileNavOpen && <button className="sidebar-scrim" aria-label="关闭导航" onClick={() => setMobileNavOpen(false)} />}
+      {mobileNavOpen && <button className="sidebar-scrim" aria-label="关闭导航" onClick={() => { setMobileNavOpen(false); mobileNavTrigger?.focus() }} />}
       <main className="main-content">
         <header className="topbar">
-          <button className="mobile-menu" aria-label="打开导航" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button>
+          <button ref={setMobileNavTrigger} className="mobile-menu" aria-label="打开导航" aria-expanded={mobileNavOpen} aria-controls="primary-sidebar" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button>
           <div className="breadcrumbs"><span>{isAdmin ? '运营后台' : '分析看板'}</span><ChevronRight size={14} /><strong>{current.label}</strong></div>
-          <div className="topbar-actions"><span className="last-sync"><span className={`sync-dot ${refreshing ? 'is-refreshing' : ''}`} />{refreshing ? '正在更新数据' : (dataStatus?.demoEnabled ? '演示数据 · 每 5 分钟采样' : '实时数据 · 持续接入')}</span><button className={`icon-button ${refreshing ? 'is-refreshing' : ''}`} aria-label="刷新当前页面数据" onClick={refreshData} disabled={refreshing}><RefreshCw size={17} /></button><NavLink className="notice-button" aria-label="查看告警" to="/alerts"><Bell size={17} /></NavLink></div>
+          <div className="topbar-actions"><span className="last-sync"><span className={`sync-dot ${refreshing ? 'is-refreshing' : ''}`} />{syncLabel}</span><button className={`icon-button ${refreshing ? 'is-refreshing' : ''}`} aria-label="刷新当前页面数据" onClick={refreshData} disabled={refreshing}><RefreshCw size={17} /></button><NavLink className="notice-button" aria-label="查看告警" to="/alerts"><Bell size={17} /></NavLink></div>
         </header>
         <div className="page-wrap">
           <Routes>
-            <Route path="/dashboard" element={<OverviewPage refreshKey={refreshKey} onRefresh={refreshData} />} />
+            <Route path="/dashboard" element={<OverviewPage refreshKey={refreshKey} onRefresh={refreshData} dataStatus={dataStatus} />} />
             <Route path="/dashboard/trend" element={<TrendPage refreshKey={refreshKey} />} />
             <Route path="/dashboard/intersections" element={<IntersectionsPage refreshKey={refreshKey} />} />
             <Route path="/alerts" element={<AlertsPage refreshKey={refreshKey} />} />
@@ -129,10 +142,10 @@ function SidebarLink({ item, onClick }: { item: typeof navItems[number]; onClick
 }
 
 function PageIntro({ eyebrow, title, description, actions }: { eyebrow: string; title: string; description: string; actions?: React.ReactNode }) {
-  return <div className="page-intro"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{description}</p></div>{actions && <div className="intro-actions">{actions}</div>}</div>
+  return <div className="page-intro"><div><h1>{title}</h1><p><span className="page-scope">{eyebrow.split(' · ')[1] ?? eyebrow}</span>{description}</p></div>{actions && <div className="intro-actions">{actions}</div>}</div>
 }
 
-function OverviewPage({ refreshKey, onRefresh }: { refreshKey: number; onRefresh: () => void }) {
+function OverviewPage({ refreshKey, onRefresh, dataStatus }: { refreshKey: number; onRefresh: () => void; dataStatus: DataStatus | null }) {
   const [overview, setOverview] = useState<Overview | null>(null)
   const [trends, setTrends] = useState<Record<string, Trend>>({})
   const [alerts, setAlerts] = useState<Alert[]>([])
@@ -162,13 +175,15 @@ function OverviewPage({ refreshKey, onRefresh }: { refreshKey: number; onRefresh
     return () => { pulse.pause() }
   }, [])
 
+  const emptyRealMode = Boolean(dataStatus && !dataStatus.demoEnabled && dataStatus.totalEvents === 0)
   return <>
-    <div className="dashboard-intro"><div><div className="eyebrow">城市运行概览</div><h1>今天的城市，<br /><em>正在流动。</em></h1><p>把每一次经过路口的车流，转换成可以行动的判断。</p></div><div className="intro-actions"><span className="range-context"><Clock3 size={16} />过去 24 小时</span><button className="primary-button" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'spin' : ''} />{loading ? '正在读取' : '更新数据'}</button></div></div>
+    <div className="dashboard-intro"><div><div className="dashboard-scope">城市运行概览 <span>1m / 5m 聚合</span></div><h1>今天的城市，<br /><em>{emptyRealMode ? '等待数据接入。' : '正在流动。'}</em></h1><p>{emptyRealMode ? '当前没有真实交通事件。导入 CSV 或接入事件后，这里会呈现城市运行状态。' : '把每一次经过路口的车流，转换成可以行动的判断。'}</p></div><div className="intro-actions"><span className="range-context"><Clock3 size={16} />过去 24 小时</span><button className="primary-button" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'spin' : ''} />{loading ? '正在读取' : '更新数据'}</button></div></div>
     {error && <ErrorStrip message={error} />}
+    {emptyRealMode && <div className="empty-data-banner"><CloudUpload size={18} /><div><strong>真实数据尚未接入</strong><span>当前指标为空，不会把演示数据当作实时路况。</span></div><NavLink to="/imports">导入 CSV <ArrowUpRight size={14} /></NavLink></div>}
     <section className="hero-stage hero-stage-glass">
-      <div className="hero-copy"><div className="hero-kicker"><span className="live-dot" /> 当前监测网络</div><div className="hero-number">{overview ? formatNumber(overview.totalVehicles) : '—'}<span>辆 / 5 分钟</span></div><div className="hero-caption">当前城市流量</div><div className="hero-rule" /><div className="hero-detail"><span>平均速度</span><strong>{overview?.avgSpeed?.toFixed(1) ?? '—'} km/h</strong><span>拥堵指数</span><strong>{overview?.congestionIndex?.toFixed(1) ?? '—'} / 100</strong></div></div>
+      <div className="hero-copy"><div className="hero-kicker"><span className={`live-dot ${emptyRealMode ? 'is-empty' : ''}`} /> {emptyRealMode ? '等待数据接入' : '当前监测网络'}</div><div className="hero-number">{emptyRealMode ? '—' : overview ? formatNumber(overview.totalVehicles) : '—'}<span>{emptyRealMode ? '等待真实数据' : '辆 / 5 分钟'}</span></div><div className="hero-caption">{emptyRealMode ? '当前没有可分析车流' : '当前城市流量'}</div><div className="hero-rule" /><div className="hero-detail"><span>平均速度</span><strong>{overview?.avgSpeed?.toFixed(1) ?? '—'} km/h</strong><span>拥堵指数</span><strong>{overview?.congestionIndex?.toFixed(1) ?? '—'} / 100</strong></div></div>
       <div className="city-flow-visual"><div className="beam-trails" aria-hidden="true"><i /><i /><i /></div><FluxField className="hero-flux" colors={['#65f5dd', '#5b9dff', '#f3b55e']} lineCount={19} opacity={0.72} /><div className="flow-grid" /><div className="flow-orbit orbit-one" /><div className="flow-orbit orbit-two" /><div className="flow-center"><span className="flow-center-pulse" /><strong>{overview?.hotspot.intersectionId ?? '—'}</strong><small>当前热点</small></div><div className="flow-legend"><span><i className="legend-line cyan" />车辆流动</span><span><i className="legend-line amber" />热点路口</span></div></div>
-      <SpotlightCard className="hero-hotspot" spotlightColor="#66f4df" spotlightSize={220}><div className="eyebrow">当前关注路口</div><span className={`severity-pill ${severityForStatus(overview?.hotspot.status)}`}><span /> {statusLabel(overview?.hotspot.status ?? 'stable')}</span><h2>{overview?.hotspot.name ?? '—'}</h2><p>{overview?.hotspot.zone ?? '正在载入路口信息'}</p><div className="hero-hotspot-index"><strong>{overview?.hotspot.congestionIndex?.toFixed(1) ?? '—'}</strong><span>拥堵指数</span></div><NavLink to="/dashboard/intersections" className="hero-link">查看路口排行 <ArrowUpRight size={15} /></NavLink></SpotlightCard>
+      <SpotlightCard className="hero-hotspot" spotlightColor="#66f4df" spotlightSize={220}><div className="eyebrow">当前关注路口</div><span className={`severity-pill ${emptyRealMode ? 'info' : severityForStatus(overview?.hotspot.status)}`}><span /> {emptyRealMode ? '等待数据' : statusLabel(overview?.hotspot.status ?? 'stable')}</span><h2>{emptyRealMode ? '尚未形成热点' : overview?.hotspot.name ?? '—'}</h2><p>{emptyRealMode ? '接入事件后自动识别' : overview?.hotspot.zone ?? '正在载入路口信息'}</p><div className="hero-hotspot-index"><strong>{overview?.hotspot.congestionIndex?.toFixed(1) ?? '—'}</strong><span>拥堵指数</span></div><NavLink to="/dashboard/intersections" className="hero-link">查看路口排行 <ArrowUpRight size={15} /></NavLink></SpotlightCard>
     </section>
     <section className="metric-strip">
       <MetricCard label="车流变化" value={trends.vehicles?.delta === undefined ? '—' : `${trends.vehicles.delta >= 0 ? '+' : '-'}${Math.abs(trends.vehicles.delta).toFixed(1)}`} unit="%" accent="cyan" icon={<Activity size={18} />} note="较 24 小时前" />
@@ -177,7 +192,7 @@ function OverviewPage({ refreshKey, onRefresh }: { refreshKey: number; onRefresh
       <div className="metric-strip-note"><span className="eyebrow">统计窗口</span><strong>1 分钟 + 5 分钟</strong><span>最近事件 {overview?.dataFreshness ?? '读取中'}</span></div>
     </section>
     <section className="overview-grid editorial-grid">
-      <SpotlightCard className="panel traffic-panel" spotlightColor="#5ba8ff" spotlightSize={300}><PanelHeader title="城市流量走势" meta="过去 24 小时 · 已完成窗口" action={<NavLink to="/dashboard/trend" className="text-link">查看趋势 <ArrowUpRight size={14} /></NavLink>} />{trends.vehicles ? <TrafficChart points={trends.vehicles.points} compact /> : loading ? <ChartSkeleton /> : <EmptyState icon={<Activity size={20} />} title="暂时没有趋势数据" message="刷新页面数据后再试。" />}</SpotlightCard>
+      <SpotlightCard className="panel traffic-panel" spotlightColor="#5ba8ff" spotlightSize={300}><PanelHeader title="城市流量走势" meta="过去 24 小时 · 已完成窗口" action={<NavLink to="/dashboard/trend" className="text-link">查看趋势 <ArrowUpRight size={14} /></NavLink>} />{trends.vehicles ? <TrafficChart points={trends.vehicles.points} compact height={176} /> : loading ? <ChartSkeleton /> : <EmptyState icon={<Activity size={20} />} title="暂时没有趋势数据" message="刷新页面数据后再试。" />}</SpotlightCard>
       <SpotlightCard className="panel alerts-panel" spotlightColor="#f0a75b" spotlightSize={240}><PanelHeader title="需要关注" meta={String(alerts.filter((a) => a.status !== 'resolved').length) + ' 条待处理'} action={<NavLink to="/alerts" className="text-link">查看告警 <ArrowUpRight size={14} /></NavLink>} />{alerts.length > 0 ? <AlertRows alerts={alerts.slice(0, 3)} /> : loading ? <ListSkeleton /> : <EmptyState icon={<Bell size={20} />} title="暂无待处理告警" message="目前没有需要立即跟进的异常。" />}</SpotlightCard>
     </section>
   </>
@@ -233,21 +248,31 @@ function AlertsPage({ refreshKey }: { refreshKey: number }) {
   const [level, setLevel] = useState('all')
   const [status, setStatus] = useState('all')
   const [alerts, setAlerts] = useState<Alert[]>([])
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [pages, setPages] = useState(0)
+  const [total, setTotal] = useState(0)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [busyAlert, setBusyAlert] = useState<number | null>(null)
+  const [actionAlert, setActionAlert] = useState<{ alert: Alert; action: 'acknowledge' | 'resolve' } | null>(null)
   const load = () => {
     setLoading(true)
     setError('')
-    return api.alerts(level, status).then(setAlerts).catch((e) => setError(errorMessage(e))).finally(() => setLoading(false))
+    return api.alertsPage(level, status, page, pageSize).then((result) => {
+      setAlerts(result.items)
+      setPages(result.pages)
+      setTotal(result.total)
+      if (result.pages > 0 && page > result.pages) setPage(result.pages)
+    }).catch((e) => setError(errorMessage(e))).finally(() => setLoading(false))
   }
-  useEffect(() => { void load() }, [level, status, refreshKey])
-  const active = alerts.filter((alert) => alert.status !== 'resolved').length
+  useEffect(() => { void load() }, [level, status, page, pageSize, refreshKey])
   return <>
     <PageIntro eyebrow="运营管理 · 异常" title="异常告警" description="让异常有明确的去向，从发现到处理都留有记录。" actions={<button className="primary-button" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? 'spin' : ''} /> {loading ? '正在读取' : '刷新告警'}</button>} />
     {error && <ErrorStrip message={error} />}
-    <div className="alert-summary"><div className="alert-count"><span className="alert-count-icon"><Bell size={18} /></span><div><strong>{String(active).padStart(2, '0')}</strong><span>当前待处理</span></div></div><div><span>高优先级</span><strong className="text-rose">{alerts.filter((a) => a.level === 'critical' && a.status !== 'resolved').length}</strong></div><div><span>已处理告警</span><strong>{alerts.filter((a) => a.status === 'resolved').length}</strong></div><div><span>当前筛选完成率</span><strong>{alerts.length ? `${Math.round(alerts.filter((a) => a.status === 'resolved').length / alerts.length * 100)}%` : '—'}</strong></div></div>
-    <div className="panel alerts-table-panel"><div className="filter-row"><div className="filter-tabs">{[['all', '全部'], ['critical', '高优先级'], ['warning', '预警'], ['info', '信息']].map(([value, label]) => <button type="button" key={value} className={level === value ? 'active' : ''} aria-pressed={level === value} onClick={() => setLevel(value)}>{label}</button>)}</div><select aria-label="选择告警状态" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">全部状态</option><option value="new">新建</option><option value="acknowledged">已确认</option><option value="resolved">已处理</option></select></div><AlertRows alerts={alerts} detailed busyAlert={busyAlert} onUpdate={load} onBusyChange={setBusyAlert} /></div>
+    <div className="alert-summary"><div className="alert-count"><span className="alert-count-icon"><Bell size={18} /></span><div><strong>{String(alerts.filter((alert) => alert.status !== 'resolved').length).padStart(2, '0')}</strong><span>本页待处理</span></div></div><div><span>符合筛选</span><strong className="text-rose">{total}</strong></div><div><span>本页已处理</span><strong>{alerts.filter((a) => a.status === 'resolved').length}</strong></div><div><span>本页完成率</span><strong>{alerts.length ? `${Math.round(alerts.filter((a) => a.status === 'resolved').length / alerts.length * 100)}%` : '—'}</strong></div></div>
+    <div className="panel alerts-table-panel"><div className="filter-row"><div className="filter-tabs">{[['all', '全部'], ['critical', '高优先级'], ['warning', '预警'], ['info', '信息']].map(([value, label]) => <button type="button" key={value} className={level === value ? 'active' : ''} aria-pressed={level === value} onClick={() => { setPage(1); setLevel(value) }}>{label}</button>)}</div><select aria-label="选择告警状态" value={status} onChange={(event) => { setPage(1); setStatus(event.target.value) }}><option value="all">全部状态</option><option value="new">新建</option><option value="acknowledged">已确认</option><option value="resolved">已处理</option></select></div><AlertRows alerts={alerts} detailed busyAlert={busyAlert} onAction={setActionAlert} /><div className="pagination-bar"><span>共 {total} 条 · 第 {page} / {Math.max(pages, 1)} 页</span><div><select aria-label="每页显示条数" value={pageSize} onChange={(event) => { setPage(1); setPageSize(Number(event.target.value)) }}><option value={10}>10 条</option><option value={20}>20 条</option><option value={50}>50 条</option></select><button className="ghost-button" aria-label="上一页" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>上一页</button><button className="ghost-button" aria-label="下一页" disabled={page >= pages || loading} onClick={() => setPage((value) => value + 1)}>下一页</button></div></div></div>
+    {actionAlert && <AlertActionDialog alert={actionAlert.alert} action={actionAlert.action} onCancel={() => setActionAlert(null)} onBusyChange={setBusyAlert} onComplete={() => { setActionAlert(null); void load() }} />}
   </>
 }
 
@@ -288,7 +313,6 @@ function ImportsPage({ refreshKey }: { refreshKey: number }) {
 }
 
 function OperationsPage({ refreshKey }: { refreshKey: number }) {
-  const visibleRunLimit = 20
   const [runs, setRuns] = useState<AggregationRun[]>([])
   const [history, setHistory] = useState<AlertHistory[]>([])
   const [running, setRunning] = useState(false)
@@ -298,12 +322,13 @@ function OperationsPage({ refreshKey }: { refreshKey: number }) {
   const load = () => { setLoading(true); setError(''); return Promise.all([api.runs(), api.history(), api.dataStatus()]).then(([r, h, status]) => { setRuns(r); setHistory(h); setDataStatus(status) }).catch((e) => setError(errorMessage(e))).finally(() => setLoading(false)) }
   useEffect(() => { void load() }, [refreshKey])
   const runNow = () => { setRunning(true); setError(''); api.runAggregation().then(() => load()).catch((e) => setError(errorMessage(e))).finally(() => setRunning(false)) }
-  const visibleRuns = runs.slice(0, visibleRunLimit)
-  const runMeta = runs.length > visibleRunLimit ? `最近 ${visibleRuns.length} / 共 ${runs.length} 次执行` : `${runs.length} 次执行`
+  const visibleRuns = runs.slice(0, 8)
+  const runMeta = runs.length > visibleRuns.length ? `最近 ${visibleRuns.length} / 共 ${runs.length} 次执行` : `${runs.length} 次执行`
   return <>
     <PageIntro eyebrow="运营管理 · 任务状态" title="任务与记录" description="确认每一条数据链路都在稳定运行，并保留可追溯的处理记录。" actions={<div className="intro-actions"><button className="ghost-button" onClick={() => void load()} disabled={loading}><RefreshCw size={15} className={loading ? 'spin' : ''} /> {loading ? '正在读取' : '刷新记录'}</button><button className="primary-button" onClick={runNow} disabled={running}>{running ? <RefreshCw className="spin" size={15} /> : <Activity size={15} />} {running ? '执行中…' : '立即执行聚合'}</button></div>} />
     {error && <ErrorStrip message={error} />}
-    <div className="ops-health-grid"><div className="panel ops-health-card"><span className="eyebrow">链路状态</span><div className="health-big"><span className="live-dot" /><strong>{dataStatus?.persistent ? `持久化链路已连接（${dataStatus.storage}）` : '演示链路已连接'}</strong></div><p>{dataStatus?.persistent ? `数据保存于 ${dataStatus.storage}，服务重启后仍可恢复。` : '数据接入、窗口聚合与告警状态保存在当前服务进程。'}</p><div className="pipeline"><PipelineStep label="数据接入" status="可用" /><i /><PipelineStep label="窗口聚合" status="每分钟" /><i /><PipelineStep label="告警规则" status="可用" /></div></div><div className="panel ops-kpi-card"><span className="eyebrow">数据源与任务</span><div className="ops-kpis"><div><strong>{dataStatus?.dataSources.length ?? '—'}</strong><span>数据源</span></div><div><strong>{dataStatus?.dataSources.reduce((sum, item) => sum + item.eventCount, 0).toLocaleString('zh-CN') ?? '—'}</strong><span>事件总数</span></div><div><strong>{runs.length ? formatNumber(runs[0].processedRows) : '—'}</strong><span>最新处理事件</span></div></div></div></div>
+    <div className="ops-health-grid"><div className="panel ops-health-card"><span className="eyebrow">链路状态</span><div className="health-big"><span className="live-dot" /><strong>{dataStatus?.persistent ? `持久化链路已连接（${dataStatus.storage}）` : '演示链路已连接'}</strong></div><p>{dataStatus?.persistent ? `数据保存于 ${dataStatus.storage}，服务重启后仍可恢复。` : '数据接入、窗口聚合与告警状态保存在当前服务进程。'}</p><div className="pipeline"><PipelineStep label="数据接入" status="可用" /><i /><PipelineStep label="窗口聚合" status="每分钟" /><i /><PipelineStep label="告警规则" status="可用" /></div></div><div className="panel ops-kpi-card"><span className="eyebrow">运行质量</span><div className="ops-kpis"><div><strong>{dataStatus?.requestCount ?? '—'}</strong><span>业务请求</span></div><div><strong className={dataStatus?.requestErrors ? 'text-rose' : 'text-cyan'}>{dataStatus ? `${dataStatus.requestErrors}/${dataStatus.requestCount}` : '—'}</strong><span>错误 / 请求</span></div><div><strong>{dataStatus?.dashboardLatencyMs ? `${dataStatus.dashboardLatencyMs.toFixed(1)} ms` : '—'}</strong><span>看板平均耗时</span></div></div></div></div>
+    <div className="ops-secondary-grid"><div className="panel ops-detail-card"><span className="eyebrow">数据处理</span><div className="ops-kpis"><div><strong>{dataStatus?.dataSources.length ?? '—'}</strong><span>数据源</span></div><div><strong>{dataStatus?.dataSources.reduce((sum, item) => sum + item.eventCount, 0).toLocaleString('zh-CN') ?? '—'}</strong><span>事件总数</span></div><div><strong>{runs.length ? formatNumber(runs[0].processedRows) : '—'}</strong><span>最新处理事件</span></div></div></div><div className="panel ops-detail-card"><span className="eyebrow">质量与数据来源</span><div className="ops-splits"><div><span>拒绝事件</span><strong>{dataStatus?.eventRejected ?? 0}</strong></div><div><span>聚合失败</span><strong>{dataStatus?.aggregationFailed ?? 0}</strong></div><div><span>数据标记</span><strong>{dataStatus ? (dataStatus.demoEnabled ? '演示数据' : '真实数据') : '读取中'}</strong></div>{dataStatus?.dataSources.map((source) => <div key={source.name}><span>{source.name === 'simulator' ? '模拟数据源' : source.name}</span><strong>{formatNumber(source.eventCount)}</strong></div>)}</div></div></div>
     <div className="operations-columns"><div className="panel table-panel"><PanelHeader title="聚合任务运行记录" meta={runMeta} action={<button className="text-link-button" onClick={() => void load()} disabled={loading}><RefreshCw size={14} className={loading ? 'spin' : ''} /> {loading ? '正在更新' : '刷新'}</button>} /><div className="table-wrap"><table><thead><tr><th>任务</th><th>窗口</th><th>状态</th><th>处理行数</th><th>耗时</th><th>完成时间</th></tr></thead><tbody>{visibleRuns.length ? visibleRuns.map((run) => <tr key={run.id}><td><strong>{run.taskName}</strong></td><td><span className="window-chip">{run.windowType}</span></td><td><span className={`job-status ${run.status}`}>{jobStatus(run.status)}</span></td><td>{formatNumber(run.processedRows)}</td><td>{run.durationMs} ms</td><td>{formatDate(run.windowEnd)}</td></tr>) : <tr><td colSpan={6}><EmptyState icon={<ServerCog size={20} />} title="还没有聚合记录" message="运行一次聚合任务后，记录会出现在这里。" /></td></tr>}</tbody></table></div></div><div className="panel history-panel"><PanelHeader title="告警处理记录" meta="最近操作" action={<NavLink to="/alerts" className="text-link">管理告警 <ArrowUpRight size={14} /></NavLink>} />{history.length ? history.slice(0, 5).map((item) => <div className="history-item" key={item.id}><div className="history-marker"><Check size={13} /></div><div><strong>告警 #{String(item.alertId).padStart(4, '0')} · {historyStatus(item.toStatus)}</strong><p>{item.comment}</p><span>{item.operator} · {formatDate(item.createdAt)}</span></div></div>) : <EmptyState icon={<Check size={20} />} title="还没有处理记录" message="告警状态变化会记录在这里。" />}</div></div>
   </>
 }
@@ -315,18 +340,66 @@ function MetricCard({ label, value, unit, accent, change, icon, note }: { label:
 
 function PanelHeader({ title, meta, action }: { title: string; meta?: string; action?: React.ReactNode }) { return <div className="panel-header"><div><h2>{title}</h2>{meta && <span>{meta}</span>}</div>{action}</div> }
 
-function TrafficChart({ points, metric = 'vehicles', compact = false }: { points: Trend['points']; metric?: string; compact?: boolean }) {
+function TrafficChart({ points, metric = 'vehicles', compact = false, height }: { points: Trend['points']; metric?: string; compact?: boolean; height?: number }) {
   const values = points.map((point) => metric === 'speed' ? point.avgSpeed : metric === 'congestion' ? point.congestionIndex : point.totalVehicles)
   const option = useMemo(() => ({ animationDuration: 700, grid: { left: compact ? 8 : 12, right: 16, top: 20, bottom: compact ? 14 : 30, containLabel: !compact }, tooltip: { trigger: 'axis', backgroundColor: '#10252d', borderColor: '#23424b', textStyle: { color: '#dce8e9' }, valueFormatter: (value: number) => `${value.toLocaleString()} ${metric === 'vehicles' ? '辆' : metric === 'speed' ? 'km/h' : ''}` }, xAxis: { type: 'category', boundaryGap: false, data: points.map((point) => point.label), axisLine: { lineStyle: { color: '#29444a' } }, axisTick: { show: false }, axisLabel: { color: '#71878b', fontSize: 10, interval: compact ? 3 : 'auto' } }, yAxis: { type: 'value', splitNumber: 4, axisLabel: { color: '#71878b', fontSize: 10 }, splitLine: { lineStyle: { color: '#1d353b', type: 'dashed' } }, axisLine: { show: false } }, series: [{ data: values, type: 'line', smooth: 0.42, symbol: 'none', lineStyle: { width: compact ? 2 : 2.5, color: '#4ed1ca' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(78,209,202,0.24)' }, { offset: 1, color: 'rgba(78,209,202,0)' }] } } }] }), [compact, metric, points, values])
-  return <ReactEChartsCore echarts={echarts} option={option} style={{ height: compact ? 230 : 390, width: '100%' }} notMerge lazyUpdate />
+  return <ReactEChartsCore echarts={echarts} option={option} style={{ height: height ?? (compact ? 230 : 390), width: '100%' }} notMerge lazyUpdate />
 }
 
-function AlertRows({ alerts, detailed = false, busyAlert, onUpdate, onBusyChange }: { alerts: Alert[]; detailed?: boolean; busyAlert?: number | null; onUpdate?: () => void; onBusyChange?: (id: number | null) => void }) {
-  const changeStatus = (alertId: number, action: 'acknowledge' | 'resolve') => {
-    onBusyChange?.(alertId)
-    return api.updateAlert(alertId, action).then(() => onUpdate?.()).catch(() => onUpdate?.()).finally(() => onBusyChange?.(null))
+function AlertRows({ alerts, detailed = false, busyAlert, onAction }: { alerts: Alert[]; detailed?: boolean; busyAlert?: number | null; onAction?: (value: { alert: Alert; action: 'acknowledge' | 'resolve' }) => void }) {
+  return <div className={`alert-rows ${detailed ? 'detailed' : ''}`}>
+    {alerts.map((alert) => (
+      <div className="alert-row" key={alert.id}>
+        <div className={`alert-level ${alert.level}`}><AlertTriangle size={16} /></div>
+        <div className="alert-main">
+          <div><strong>{alert.intersectionName}</strong><span className={`severity-pill ${alert.level}`}><span />{levelLabel(alert.level)}</span></div>
+          <p>{alert.message}</p>
+          <span className="alert-meta">{alert.ruleCode} · {formatDate(alert.triggeredAt)}</span>
+        </div>
+        <div className="alert-status-actions">
+          <span className={`status-pill ${alert.status}`}>{busyAlert === alert.id ? '处理中' : alertStatus(alert.status)}</span>
+          {detailed && alert.status !== 'resolved' && <div className="alert-actions">
+            {alert.status === 'new' && <button disabled={busyAlert === alert.id} onClick={() => onAction?.({ alert, action: 'acknowledge' })}><Check size={13} />确认</button>}
+            <button disabled={busyAlert === alert.id} onClick={() => onAction?.({ alert, action: 'resolve' })}><ShieldCheck size={13} />处理</button>
+          </div>}
+        </div>
+      </div>
+    ))}
+  </div>
+}
+
+function AlertActionDialog({ alert, action, onCancel, onComplete, onBusyChange }: { alert: Alert; action: 'acknowledge' | 'resolve'; onCancel: () => void; onComplete: () => void; onBusyChange: (id: number | null) => void }) {
+  const [operator, setOperator] = useState('林默')
+  const [comment, setComment] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const operatorRef = useRef<HTMLInputElement>(null)
+  const cancelRef = useRef(onCancel)
+  cancelRef.current = onCancel
+  const actionLabel = action === 'acknowledge' ? '确认告警' : '完成处理'
+  useEffect(() => {
+    operatorRef.current?.focus()
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') cancelRef.current() }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [])
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    setError('')
+    setBusy(true)
+    onBusyChange(alert.id)
+    api.updateAlert(alert.id, action, operator.trim(), comment.trim()).then(onComplete).catch((e) => setError(errorMessage(e))).finally(() => { setBusy(false); onBusyChange(null) })
   }
-  return <div className={`alert-rows ${detailed ? 'detailed' : ''}`}>{alerts.map((alert) => <div className="alert-row" key={alert.id}><div className={`alert-level ${alert.level}`}><AlertTriangle size={16} /></div><div className="alert-main"><div><strong>{alert.intersectionName}</strong><span className={`severity-pill ${alert.level}`}><span />{levelLabel(alert.level)}</span></div><p>{alert.message}</p><span className="alert-meta">{alert.ruleCode} · {formatDate(alert.triggeredAt)}</span></div><div className="alert-status-actions"><span className={`status-pill ${alert.status}`}>{busyAlert === alert.id ? '处理中' : alertStatus(alert.status)}</span>{detailed && alert.status !== 'resolved' && <div className="alert-actions">{alert.status === 'new' && <button disabled={busyAlert === alert.id} onClick={() => void changeStatus(alert.id, 'acknowledge')}><Check size={13} />确认</button>}<button disabled={busyAlert === alert.id} onClick={() => void changeStatus(alert.id, 'resolve')}><ShieldCheck size={13} />{busyAlert === alert.id ? '处理中' : '处理'}</button></div>}</div></div>)}</div>
+  return <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target && !busy) onCancel() }}>
+    <form className="alert-dialog" role="dialog" aria-modal="true" aria-labelledby="alert-action-title" aria-describedby="alert-action-description" onSubmit={submit}>
+      <div className="dialog-heading"><div><span>告警 #{String(alert.id).padStart(4, '0')}</span><h2 id="alert-action-title">{actionLabel}</h2></div><button type="button" className="icon-button" aria-label="关闭处理窗口" onClick={onCancel} disabled={busy}><X size={17} /></button></div>
+      <p id="alert-action-description">{alert.intersectionName} · {alert.message}</p>
+      {error && <div className="dialog-error"><AlertTriangle size={15} />{error}</div>}
+      <label>操作人<input ref={operatorRef} value={operator} maxLength={80} onChange={(event) => setOperator(event.target.value)} required /></label>
+      <label>处理备注<textarea value={comment} maxLength={500} rows={4} placeholder={action === 'acknowledge' ? '例如：已通知现场巡检组' : '例如：现场恢复正常，车流已回落'} onChange={(event) => setComment(event.target.value)} /></label>
+      <div className="dialog-actions"><button type="button" className="ghost-button" onClick={onCancel} disabled={busy}>取消</button><button type="submit" className="primary-button" disabled={busy || !operator.trim()}>{busy ? '正在提交…' : actionLabel}</button></div>
+    </form>
+  </div>
 }
 
 function PipelineStep({ label, status }: { label: string; status: string }) { return <div className="pipeline-step"><span className="pipeline-icon"><Check size={14} /></span><div><strong>{label}</strong><span>{status}</span></div></div> }

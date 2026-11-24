@@ -79,6 +79,20 @@ export type DataStatus = {
   importSucceeded: number
   aggregationRuns: number
   aggregationFailed: number
+  requestCount: number
+  requestErrors: number
+  dashboardRequests: number
+  dashboardLatencyMs: number
+  eventRejected: number
+  lastRequestAt?: string
+}
+
+export type Page<T> = {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+  pages: number
 }
 
 export type AggregationRun = {
