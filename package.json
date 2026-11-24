@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "scripts": {
+    "verify:frontend": "npm --prefix frontend run build",
+    "verify:backend": "go -C backend test ./... -count=1 -timeout 300s",
+    "verify": "npm run verify:frontend && npm run verify:backend"
+  }
+}

@@ -4,3 +4,9 @@ backend/tmp/
 backend/data/state.db
 *.log
 .env
+
+# Runtime and visual review artifacts
+.visual-check-*/
+backend/data/*.db
+*.tsbuildinfo
+*.tmp

@@ -12,7 +12,7 @@
 - 事件接入支持 `source + eventId` 幂等；未知路口、未来时间和非法数值会被拒绝。
 - 服务使用 SQLite 保存事件、告警、导入任务、聚合任务和处理历史，重启后恢复；聚合结果从原始事件重建。
 - 演示模式由 `DEMO_DATA` 控制；接入真实数据后可设为 `false`，服务不会再生成合成事件。
-- 1 分钟与 5 分钟窗口聚合，每分钟自动重算，并保留手动执行入口；趋势比较和运营统计由当前样本与任务记录计算。
+- 1 分钟与 5 分钟窗口聚合，通过 robfig/cron 每分钟自动重算，并保留手动执行入口；趋势比较和运营统计由当前样本与任务记录计算。
 - 趋势只展示已经结束的统计窗口；当前窗口尚未完成时不会显示为零值。
 - 指标演示口径集中记录在 [docs/assumptions.md](docs/assumptions.md)。
 - 前端参考、设计提示词和第三方许可集中记录在 [docs/visual-reference.md](docs/visual-reference.md)、[docs/design-prompts.md](docs/design-prompts.md) 与 [docs/third-party-licenses.md](docs/third-party-licenses.md)。
@@ -55,7 +55,7 @@ npm install
 npm run dev
 ```
 
-前端默认地址：`http://localhost:5173`。
+前端默认地址：`http://localhost:5173`。生产构建后，后端会从 FRONTEND_DIR、static 或 frontend/dist 自动托管页面，并提供 SPA 路由回退。
 
 前端通过 `VITE_API_BASE_URL` 指定 API 地址；未设置时使用 `http://localhost:8080/api`。
 
@@ -102,13 +102,40 @@ intersection_id,event_time,vehicle_count,avg_speed,source
 - `go test ./...`：通过。
 - `npm run build`：通过。
 - API 冒烟：健康检查、总览、告警确认、CSV 部分成功、聚合任务均通过。
-- 浏览器截图检查：当前 Codex 会话的本地浏览器访问能力不可用，未完成现场截图验证；可在本机打开 `http://localhost:5173` 检查桌面和移动布局。
+- 完整 HTTP 闭环：健康检查、静态路由、事件幂等、趋势、排行、CSV 错误定位、聚合、告警确认与处理、历史记录、运行状态均通过。
+- 页面截图与移动布局检查见 docs/screenshots/；截图只作为本地验收证据，不替代线上部署验收。
 
-## 下一步工程化工作
+## 部署状态
 
-当前版本使用内置演示数据和 SQLite 持久化，以便在没有 PostgreSQL 的服务器上保留完整链路；服务重启不会清空已接入的事件、导入任务、告警状态和任务记录。部署服务通过 `STATE_PATH=/var/lib/go-traffic-platform/state.db` 指定数据文件，不能把状态文件放在只读程序目录。正式生产化仍需要：
+本项目同时支持 SQLite 单机部署和 PostgreSQL DATABASE_URL。SQLite 状态文件通过 STATE_PATH 指定；PostgreSQL 连接失败会显式报错，不会静默降级。
 
-1. 按 `migrations/001_init.sql` 将 SQLite 状态仓库替换为 PostgreSQL repository。
-2. 将当前内置调度器替换为可观测的任务队列或 `robfig/cron`，并补充失败重试策略。
-3. 如需展示真实交通数据，请通过 `/api/traffic/events` 接入事件流或在 `/imports` 导入 CSV；当前服务器没有配置真实传感器数据源。根据产品确认结果替换 `docs/assumptions.md` 中的车辆计数、拥堵指数和告警阈值。
-4. 增加管理后台认证、审计权限和更细的时间范围查询。
+Docker 构建命令：
+
+```powershell
+cd F:\VibeCoding指导\Go交通平台
+docker compose up --build
+```
+
+生产服务模板位于 deploy/go-traffic-platform.service，默认监听 127.0.0.1:8081。公开域名、线上版本和发布结果以 docs/deployment.md 中的实时验证记录为准。
+
+## 真实数据接入
+
+当前服务器没有配置真实交通传感器。页面在 DEMO_DATA=false 且无事件时会明确显示“尚未接入真实数据”，不会把合成样本描述成实时路况。接入方式：
+
+1. 通过 POST /api/traffic/events 写入带时区的 RFC3339 单条事件。
+2. 在 /imports 上传 UTF-8 CSV，查看任务进度、成功行和失败行原文。
+3. 通过 /operations 手动执行聚合，或等待每分钟定时任务。
+4. 在 /alerts 完成告警确认和处理。
+
+## 文档
+
+- [MVP 业务假设](docs/assumptions.md)
+- [当前验证记录](docs/verification.md)
+- [部署与回滚](docs/deployment.md)
+- [PRD](Go交通数据分析与可视化平台_项目总览_V1.1.md)
+
+## 后续可选工作
+
+1. 产品确认车辆计数、拥堵指数和告警阈值后，替换当前演示口径。
+2. 管理后台需要登录时，增加认证、角色和操作审计。
+3. 根据正式数据规模补充 P95、并发和导入吞吐的性能基线。
