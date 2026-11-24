@@ -1,0 +1,5 @@
+intersection_id,event_time,vehicle_count,avg_speed,source
+A-101,2026-11-24T08:30:00+08:00,42,18.6,simulator
+A-204,2026-11-24T08:35:00+08:00,31,12.4,simulator
+B-118,invalid-time,18,21.0,simulator
+C-305,2026-11-24T08:40:00+08:00,-3,20.0,simulator

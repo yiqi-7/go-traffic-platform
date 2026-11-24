@@ -1,0 +1,6 @@
+frontend/node_modules/
+frontend/dist/
+backend/tmp/
+backend/data/state.db
+*.log
+.env
