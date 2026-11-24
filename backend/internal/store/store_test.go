@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -227,5 +228,24 @@ func TestAlertActionCustomMetadataSurvivesPersistence(t *testing.T) {
 	restored := second.Histories()
 	if len(restored) < 2 || restored[len(restored)-2].Comment != "已派员核查" || restored[len(restored)-1].Operator != "当前值班员" {
 		t.Fatalf("custom and default action metadata did not survive restart: %+v", restored)
+	}
+}
+
+func TestRuntimeMetricsSeparateTrafficFromDashboardAndRejectedEvents(t *testing.T) {
+	metrics := New()
+	metrics.RecordRequest("/api/traffic/events", http.StatusCreated, 12*time.Millisecond)
+	metrics.RecordRequest("/api/dashboard/overview", http.StatusOK, 40*time.Millisecond)
+	metrics.RecordRequest("/api/dashboard/overview", http.StatusBadRequest, 20*time.Millisecond)
+	metrics.RecordRejectedEvent()
+
+	status := metrics.DataStatus()
+	if status.RequestCount != 3 || status.RequestErrors != 1 {
+		t.Fatalf("request metrics are incorrect: %+v", status)
+	}
+	if status.DashboardRequests != 2 || status.DashboardLatencyMs != 30 {
+		t.Fatalf("dashboard latency metrics are incorrect: %+v", status)
+	}
+	if status.EventRejected != 1 || status.LastRequestAt == nil {
+		t.Fatalf("rejected event or last request metric is missing: %+v", status)
 	}
 }

@@ -92,20 +92,26 @@ type DataSourceSummary struct {
 }
 
 type DataStatus struct {
-	Storage           string              `json:"storage"`
-	Persistent        bool                `json:"persistent"`
-	Database          string              `json:"database"`
-	LastPersisted     *time.Time          `json:"lastPersisted,omitempty"`
-	PersistenceError  string              `json:"persistenceError,omitempty"`
-	DataSources       []DataSourceSummary `json:"dataSources"`
-	DemoEnabled       bool                `json:"demoEnabled"`
-	TotalEvents       int                 `json:"totalEvents"`
-	ActiveAlerts      int                 `json:"activeAlerts"`
-	ResolvedAlerts    int                 `json:"resolvedAlerts"`
-	ImportTotal       int                 `json:"importTotal"`
-	ImportSucceeded   int                 `json:"importSucceeded"`
-	AggregationRuns   int                 `json:"aggregationRuns"`
-	AggregationFailed int                 `json:"aggregationFailed"`
+	Storage            string              `json:"storage"`
+	Persistent         bool                `json:"persistent"`
+	Database           string              `json:"database"`
+	LastPersisted      *time.Time          `json:"lastPersisted,omitempty"`
+	PersistenceError   string              `json:"persistenceError,omitempty"`
+	DataSources        []DataSourceSummary `json:"dataSources"`
+	DemoEnabled        bool                `json:"demoEnabled"`
+	TotalEvents        int                 `json:"totalEvents"`
+	ActiveAlerts       int                 `json:"activeAlerts"`
+	ResolvedAlerts     int                 `json:"resolvedAlerts"`
+	ImportTotal        int                 `json:"importTotal"`
+	ImportSucceeded    int                 `json:"importSucceeded"`
+	AggregationRuns    int                 `json:"aggregationRuns"`
+	AggregationFailed  int                 `json:"aggregationFailed"`
+	RequestCount       int64               `json:"requestCount"`
+	RequestErrors      int64               `json:"requestErrors"`
+	DashboardRequests  int64               `json:"dashboardRequests"`
+	DashboardLatencyMs float64             `json:"dashboardLatencyMs"`
+	EventRejected      int64               `json:"eventRejected"`
+	LastRequestAt      *time.Time          `json:"lastRequestAt,omitempty"`
 }
 
 type AggregationRun struct {

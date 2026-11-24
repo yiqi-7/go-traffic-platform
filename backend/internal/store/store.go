@@ -22,29 +22,35 @@ import (
 )
 
 type Store struct {
-	mu             sync.RWMutex
-	events         []model.Event
-	aggregates     map[string][]model.AggregatePoint
-	aggregates1m   map[string][]model.AggregatePoint
-	intersections  []model.Intersection
-	alerts         []model.Alert
-	histories      []model.AlertHistory
-	importJobs     []model.ImportJob
-	runs           []model.AggregationRun
-	nextAlertID    int
-	nextHistoryID  int
-	nextJobID      int
-	nextRunID      int
-	demoLastBucket time.Time
-	statePath      string
-	db             *sql.DB
-	storage        string
-	lastPersistAt  time.Time
-	persistenceErr string
-	demoEnabled    bool
-	pgSyncedEvents map[string]struct{}
-	pgSyncedAgg1m  map[string]string
-	pgSyncedAgg5m  map[string]string
+	mu                      sync.RWMutex
+	events                  []model.Event
+	aggregates              map[string][]model.AggregatePoint
+	aggregates1m            map[string][]model.AggregatePoint
+	intersections           []model.Intersection
+	alerts                  []model.Alert
+	histories               []model.AlertHistory
+	importJobs              []model.ImportJob
+	runs                    []model.AggregationRun
+	nextAlertID             int
+	nextHistoryID           int
+	nextJobID               int
+	nextRunID               int
+	demoLastBucket          time.Time
+	statePath               string
+	db                      *sql.DB
+	storage                 string
+	lastPersistAt           time.Time
+	persistenceErr          string
+	demoEnabled             bool
+	requestCount            int64
+	requestErrors           int64
+	dashboardRequests       int64
+	dashboardLatencyTotalMs float64
+	eventRejected           int64
+	lastRequestAt           time.Time
+	pgSyncedEvents          map[string]struct{}
+	pgSyncedAgg1m           map[string]string
+	pgSyncedAgg5m           map[string]string
 }
 
 type persistedState struct {
@@ -460,7 +466,14 @@ func (s *Store) DataStatus() model.DataStatus {
 		items = append(items, *item)
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
-	status := model.DataStatus{Storage: s.storage, Persistent: s.statePath != "" || s.db != nil, Database: s.storage, PersistenceError: s.persistenceErr, DataSources: items, DemoEnabled: s.demoEnabled, TotalEvents: len(s.events), ImportTotal: len(s.importJobs)}
+	status := model.DataStatus{Storage: s.storage, Persistent: s.statePath != "" || s.db != nil, Database: s.storage, PersistenceError: s.persistenceErr, DataSources: items, DemoEnabled: s.demoEnabled, TotalEvents: len(s.events), ImportTotal: len(s.importJobs), RequestCount: s.requestCount, RequestErrors: s.requestErrors, DashboardRequests: s.dashboardRequests, EventRejected: s.eventRejected}
+	if s.dashboardRequests > 0 {
+		status.DashboardLatencyMs = round(s.dashboardLatencyTotalMs/float64(s.dashboardRequests), 1)
+	}
+	if !s.lastRequestAt.IsZero() {
+		last := s.lastRequestAt
+		status.LastRequestAt = &last
+	}
 	for _, alert := range s.alerts {
 		if alert.Status == "resolved" {
 			status.ResolvedAlerts++
@@ -484,6 +497,29 @@ func (s *Store) DataStatus() model.DataStatus {
 		status.LastPersisted = &last
 	}
 	return status
+}
+
+// RecordRequest contributes to the runtime metrics exposed by the admin
+// status endpoint. Health checks are excluded so monitoring probes do not
+// inflate the product's operational traffic.
+func (s *Store) RecordRequest(path string, status int, elapsed time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.requestCount++
+	if status >= 400 {
+		s.requestErrors++
+	}
+	if strings.HasPrefix(path, "/api/dashboard/") {
+		s.dashboardRequests++
+		s.dashboardLatencyTotalMs += float64(elapsed.Microseconds()) / 1000
+	}
+	s.lastRequestAt = time.Now().UTC()
+}
+
+func (s *Store) RecordRejectedEvent() {
+	s.mu.Lock()
+	s.eventRejected++
+	s.mu.Unlock()
 }
 
 func parseTime(value string) time.Time {
@@ -1241,6 +1277,7 @@ func (s *Store) HistoriesFiltered(startTime, endTime *time.Time) []model.AlertHi
 func (s *Store) RunAggregation() model.AggregationRun {
 	started := time.Now().UTC()
 	s.mu.Lock()
+	s.ensureCountersLocked()
 	s.refreshAggregatesLocked()
 	s.detectAlertsLocked(time.Now().UTC())
 	processed := len(s.events)

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/robfig/cron/v3"
 	"traffic-platform/internal/model"
 	"traffic-platform/internal/store"
 )
@@ -43,11 +44,67 @@ type eventRequest struct {
 	Source         string  `json:"source"`
 }
 
-func main() {
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+const appVersion = "v1.0.0"
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func serveFrontend(mux *http.ServeMux) string {
+	root := strings.TrimSpace(os.Getenv("FRONTEND_DIR"))
+	if root == "" {
+		for _, candidate := range []string{"static", filepath.Join("..", "frontend", "dist")} {
+			if _, err := os.Stat(filepath.Join(candidate, "index.html")); err == nil {
+				root = candidate
+				break
+			}
+		}
 	}
+	if root == "" {
+		return ""
+	}
+	indexPath := filepath.Join(root, "index.html")
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			http.NotFound(w, r)
+			return
+		}
+		requestPath := filepath.Clean(strings.TrimPrefix(r.URL.Path, "/"))
+		if requestPath == "." || requestPath == "" {
+			requestPath = "index.html"
+		}
+		if strings.HasPrefix(requestPath, "..") || filepath.IsAbs(requestPath) {
+			http.NotFound(w, r)
+			return
+		}
+		asset := filepath.Join(root, requestPath)
+		if info, err := os.Stat(asset); err == nil && !info.IsDir() {
+			http.ServeFile(w, r, asset)
+			return
+		}
+		if strings.Contains(filepath.Base(requestPath), ".") {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, indexPath)
+	})
+	return root
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *statusRecorder) Write(data []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.ResponseWriter.Write(data)
+}
+
+func main() {
 	statePath := os.Getenv("STATE_PATH")
 	if statePath == "" {
 		statePath = filepath.Join("data", "state.db")
@@ -57,11 +114,43 @@ func main() {
 		panic(err)
 	}
 	s.GenerateDemoEvents(time.Now().UTC())
-	go scheduleAggregation(s)
-	mux := http.NewServeMux()
+	go runAggregationSchedule(s, time.Minute)
+	if err := serve(s); err != nil {
+		panic(err)
+	}
+}
 
+func serve(s *store.Store) error {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+	listenAddr := os.Getenv("LISTEN_ADDR")
+	if listenAddr == "" {
+		listenAddr = ":" + port
+	}
+	server := &http.Server{Addr: listenAddr, Handler: newHandler(s)}
+	err := server.ListenAndServe()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+func newHandler(s *store.Store) http.Handler {
+	mux := http.NewServeMux()
+	if serveFrontend(mux) == "" {
+		mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+			http.NotFound(w, r)
+		})
+	}
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		respond(w, r, http.StatusOK, "success", map[string]any{"status": "ok", "service": "traffic-platform-api", "time": time.Now().UTC(), "data": s.DataStatus()})
+		status := s.DataStatus()
+		state := "ok"
+		if status.PersistenceError != "" {
+			state = "degraded"
+		}
+		respond(w, r, http.StatusOK, "success", map[string]any{"status": state, "service": "traffic-platform-api", "version": appVersion, "time": time.Now().UTC(), "storage": status})
 	})
 	mux.HandleFunc("GET /api/admin/data-status", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, http.StatusOK, "success", s.DataStatus())
@@ -175,19 +264,23 @@ func main() {
 	mux.HandleFunc("POST /api/traffic/events", func(w http.ResponseWriter, r *http.Request) {
 		var request eventRequest
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.IntersectionID == "" || request.Timestamp == "" || request.VehicleCount < 0 || request.AvgSpeed < 0 {
+			s.RecordRejectedEvent()
 			respondError(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "请求参数不完整或格式不正确")
 			return
 		}
 		timestamp, err := time.Parse(time.RFC3339, request.Timestamp)
 		if err != nil {
+			s.RecordRejectedEvent()
 			respondError(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "timestamp 必须是 RFC3339 时间")
 			return
 		}
 		if !s.HasIntersection(request.IntersectionID) {
+			s.RecordRejectedEvent()
 			respondError(w, r, http.StatusBadRequest, "UNKNOWN_INTERSECTION", "intersectionId 不存在于监测路口")
 			return
 		}
 		if timestamp.After(time.Now().UTC().Add(5 * time.Minute)) {
+			s.RecordRejectedEvent()
 			respondError(w, r, http.StatusBadRequest, "INVALID_TIMESTAMP", "timestamp 不能晚于当前时间 5 分钟")
 			return
 		}
@@ -299,23 +392,37 @@ func main() {
 		respondPaged(w, r, s.HistoriesFiltered(start, end), "page", "pageSize")
 	})
 
-	listenAddr := os.Getenv("LISTEN_ADDR")
-	if listenAddr == "" {
-		listenAddr = ":" + port
-	}
-	server := &http.Server{Addr: listenAddr, Handler: withCORS(withRequestID(mux))}
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		panic(err)
-	}
+	return withRequestID(withCORS(withMetrics(s, mux)))
 }
 
-func scheduleAggregation(s *store.Store) {
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-	for range ticker.C {
-		s.GenerateDemoEvents(time.Now().UTC())
-		s.RunAggregation()
+func aggregateOnce(s *store.Store, now time.Time) {
+	s.GenerateDemoEvents(now.UTC())
+	s.RunAggregation()
+}
+
+func runAggregationSchedule(s *store.Store, interval time.Duration) {
+	if interval <= 0 {
+		interval = time.Minute
 	}
+	scheduler := cron.New(cron.WithLocation(time.UTC))
+	_, err := scheduler.AddFunc("@every "+interval.String(), func() { aggregateOnce(s, time.Now()) })
+	if err != nil {
+		panic(err)
+	}
+	scheduler.Start()
+}
+
+func withMetrics(s *store.Store, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/health" || r.Method == http.MethodOptions {
+			next.ServeHTTP(w, r)
+			return
+		}
+		started := time.Now()
+		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(recorder, r)
+		s.RecordRequest(r.URL.Path, recorder.status, time.Since(started))
+	})
 }
 
 func withRequestID(next http.Handler) http.Handler {
