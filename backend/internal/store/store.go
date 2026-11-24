@@ -915,19 +915,19 @@ func (s *Store) ImportCSV(jobID int, reader io.Reader) model.ImportJob {
 
 	csvReader := csv.NewReader(reader)
 	csvReader.TrimLeadingSpace = true
-	rows, readErr := csvReader.ReadAll()
-	if readErr != nil {
-		job.Errors = []model.ImportError{{RowNumber: 0, Message: "CSV 文件读取失败: " + readErr.Error()}}
-		job.ErrorMessage = "CSV 文件读取失败"
-		return s.finishImport(job)
-	}
-	startRow := 1
-	if len(rows) == 0 {
+	csvReader.FieldsPerRecord = -1
+	inputSize := importReaderSize(reader)
+	header, headerErr := csvReader.Read()
+	if errors.Is(headerErr, io.EOF) {
 		job.ErrorMessage = "CSV 文件为空"
 		job.Errors = []model.ImportError{{RowNumber: 0, Message: "CSV 文件为空，必须包含表头和数据行"}}
 		return s.finishImport(job)
 	}
-	header := rows[0]
+	if headerErr != nil {
+		job.ErrorMessage = "CSV 表头读取失败"
+		job.Errors = []model.ImportError{{RowNumber: importErrorLine(headerErr), Message: "CSV 表头读取失败: " + headerErr.Error()}}
+		return s.finishImport(job)
+	}
 	required := []string{"intersection_id", "event_time", "vehicle_count", "avg_speed"}
 	if len(header) < len(required) {
 		job.ErrorMessage = "CSV 表头不完整"
@@ -941,54 +941,54 @@ func (s *Store) ImportCSV(jobID int, reader io.Reader) model.ImportJob {
 			return s.finishImport(job)
 		}
 	}
-	var parsed []model.Event
-	for index := startRow; index < len(rows); index++ {
-		row := rows[index]
-		rawContent := strings.Join(row, ",")
+
+	const importBatchSize = 500
+	batch := make([]model.Event, 0, importBatchSize)
+	recordsSinceWrite := 0
+	flushBatch := func() {
+		if len(batch) == 0 && recordsSinceWrite == 0 {
+			return
+		}
+		s.mu.Lock()
+		if len(batch) > 0 {
+			s.events = append(s.events, batch...)
+		}
+		job.Progress = importPercent(inputSize, csvReader.InputOffset())
+		s.updateImportJobLocked(job)
+		s.mu.Unlock()
+		batch = make([]model.Event, 0, importBatchSize)
+		recordsSinceWrite = 0
+	}
+
+	for {
+		row, readErr := csvReader.Read()
+		if errors.Is(readErr, io.EOF) {
+			break
+		}
 		job.TotalRows++
-		job.Progress = (index - startRow + 1) * 100 / max(len(rows)-startRow, 1)
-		if len(row) < 4 {
+		recordsSinceWrite++
+		rowNumber := importErrorLine(readErr)
+		if rowNumber <= 0 {
+			if line, _ := csvReader.FieldPos(0); line > 0 {
+				rowNumber = line
+			}
+		}
+		if rowNumber <= 0 {
+			rowNumber = job.TotalRows + 1
+		}
+		if readErr != nil {
 			job.FailedRows++
-			job.Errors = append(job.Errors, model.ImportError{RowNumber: index + 1, RawContent: rawContent, Message: "字段数量不足，至少需要 intersection_id、event_time、vehicle_count、avg_speed"})
-			continue
-		}
-		if strings.TrimSpace(row[0]) == "" {
+			job.Errors = append(job.Errors, model.ImportError{RowNumber: rowNumber, RawContent: strings.Join(row, ","), Message: "CSV 行解析失败: " + readErr.Error()})
+		} else if event, message := s.parseImportRecord(job.ID, rowNumber, row); message == "" {
+			batch = append(batch, event)
+			job.SuccessRows++
+		} else {
 			job.FailedRows++
-			job.Errors = append(job.Errors, model.ImportError{RowNumber: index + 1, RawContent: rawContent, Message: "intersection_id 不能为空"})
-			continue
+			job.Errors = append(job.Errors, model.ImportError{RowNumber: rowNumber, RawContent: strings.Join(row, ","), Message: message})
 		}
-		if !s.HasIntersection(strings.TrimSpace(row[0])) {
-			job.FailedRows++
-			job.Errors = append(job.Errors, model.ImportError{RowNumber: index + 1, RawContent: rawContent, Message: "intersection_id 不存在于监测路口"})
-			continue
-		}
-		eventTime, err := time.Parse(time.RFC3339, strings.TrimSpace(row[1]))
-		if err != nil {
-			job.FailedRows++
-			job.Errors = append(job.Errors, model.ImportError{RowNumber: index + 1, RawContent: rawContent, Message: "event_time 必须是 RFC3339 时间"})
-			continue
-		}
-		vehicles, err := strconv.Atoi(strings.TrimSpace(row[2]))
-		if err != nil || vehicles < 0 {
-			job.FailedRows++
-			job.Errors = append(job.Errors, model.ImportError{RowNumber: index + 1, RawContent: rawContent, Message: "vehicle_count 必须是非负整数"})
-			continue
-		}
-		speed, err := strconv.ParseFloat(strings.TrimSpace(row[3]), 64)
-		if err != nil || speed < 0 {
-			job.FailedRows++
-			job.Errors = append(job.Errors, model.ImportError{RowNumber: index + 1, RawContent: rawContent, Message: "avg_speed 必须是非负数字"})
-			continue
-		}
-		source := "csv"
-		if len(row) >= 5 && strings.TrimSpace(row[4]) != "" {
-			source = strings.TrimSpace(row[4])
-		}
-		intersectionID := strings.TrimSpace(row[0])
-		parsed = append(parsed, model.Event{ID: fmt.Sprintf("csv-%d-%d", job.ID, index), IntersectionID: intersectionID, EventTime: eventTime, VehicleCount: vehicles, AvgSpeed: speed, Source: source})
-		job.SuccessRows++
-		if job.TotalRows%100 == 0 {
-			s.updateImportProgress(job)
+		job.Progress = importPercent(inputSize, csvReader.InputOffset())
+		if len(batch) >= importBatchSize || recordsSinceWrite >= importBatchSize {
+			flushBatch()
 		}
 	}
 	if job.FailedRows == 0 {
@@ -1002,11 +1002,93 @@ func (s *Store) ImportCSV(jobID int, reader io.Reader) model.ImportJob {
 	completed := time.Now().UTC()
 	job.CompletedAt = &completed
 	s.mu.Lock()
-	s.events = append(s.events, parsed...)
+	if len(batch) > 0 {
+		s.events = append(s.events, batch...)
+	}
 	s.refreshAggregatesLocked()
 	s.updateImportJobLocked(job)
 	s.mu.Unlock()
 	return job
+}
+
+func (s *Store) parseImportRecord(jobID, rowNumber int, row []string) (model.Event, string) {
+	if len(row) < 4 {
+		return model.Event{}, "字段数量不足，至少需要 intersection_id、event_time、vehicle_count、avg_speed"
+	}
+	intersectionID := strings.TrimSpace(row[0])
+	if intersectionID == "" {
+		return model.Event{}, "intersection_id 不能为空"
+	}
+	if !s.HasIntersection(intersectionID) {
+		return model.Event{}, "intersection_id 不存在于监测路口"
+	}
+	eventTime, err := time.Parse(time.RFC3339, strings.TrimSpace(row[1]))
+	if err != nil {
+		return model.Event{}, "event_time 必须是 RFC3339 时间"
+	}
+	if eventTime.After(time.Now().UTC().Add(5 * time.Minute)) {
+		return model.Event{}, "event_time 不能晚于当前时间 5 分钟"
+	}
+	vehicles, err := strconv.Atoi(strings.TrimSpace(row[2]))
+	if err != nil || vehicles < 0 {
+		return model.Event{}, "vehicle_count 必须是非负整数"
+	}
+	speed, err := strconv.ParseFloat(strings.TrimSpace(row[3]), 64)
+	if err != nil || speed < 0 {
+		return model.Event{}, "avg_speed 必须是非负数字"
+	}
+	source := "csv"
+	if len(row) >= 5 && strings.TrimSpace(row[4]) != "" {
+		source = strings.TrimSpace(row[4])
+	}
+	return model.Event{ID: fmt.Sprintf("csv-%d-%d", jobID, rowNumber), IntersectionID: intersectionID, EventTime: eventTime, VehicleCount: vehicles, AvgSpeed: speed, Source: source}, ""
+}
+
+func importReaderSize(reader io.Reader) int64 {
+	if file, ok := reader.(*os.File); ok {
+		if info, err := file.Stat(); err == nil && info.Size() > 0 {
+			return info.Size()
+		}
+	}
+	seeker, ok := reader.(io.Seeker)
+	if !ok {
+		return 0
+	}
+	current, err := seeker.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return 0
+	}
+	end, err := seeker.Seek(0, io.SeekEnd)
+	if err != nil {
+		return 0
+	}
+	_, _ = seeker.Seek(current, io.SeekStart)
+	return end
+}
+
+func importPercent(size, offset int64) int {
+	if size <= 0 {
+		return 0
+	}
+	percent := int(offset * 100 / size)
+	if percent < 0 {
+		return 0
+	}
+	if percent > 99 {
+		return 99
+	}
+	return percent
+}
+
+func importErrorLine(err error) int {
+	var parseErr *csv.ParseError
+	if errors.As(err, &parseErr) {
+		if parseErr.StartLine > 0 {
+			return parseErr.StartLine
+		}
+		return parseErr.Line
+	}
+	return 0
 }
 
 func (s *Store) finishImport(job model.ImportJob) model.ImportJob {

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,46 @@ func TestImportCSVValidatesRowsAndTracksErrors(t *testing.T) {
 	errors, ok := s.ImportErrors(job.ID)
 	if !ok || len(errors) != 2 || errors[0].RawContent == "" {
 		t.Fatalf("row errors should include raw input: %+v", errors)
+	}
+}
+
+func TestImportCSVStreamsLargeFileAndReportsExactRows(t *testing.T) {
+	t.Setenv("DEMO_DATA", "false")
+	s := New()
+	job := s.StartImport("large.csv")
+	var input strings.Builder
+	input.WriteString("intersection_id,event_time,vehicle_count,avg_speed,source\n")
+	base := time.Now().UTC().Add(-4 * 24 * time.Hour).Truncate(time.Minute)
+	for index := 1; index <= 2500; index++ {
+		vehicles := "10"
+		if index == 1200 {
+			vehicles = "bad-value"
+		}
+		eventTime := base.Add(time.Duration(index) * time.Minute).Format(time.RFC3339)
+		if index == 2001 {
+			eventTime = "invalid-time"
+		}
+		fmt.Fprintf(&input, "A-101,%s,%s,25.5,csv\n", eventTime, vehicles)
+	}
+
+	result := s.ImportCSV(job.ID, strings.NewReader(input.String()))
+	if result.Status != "partially_failed" || result.TotalRows != 2500 || result.SuccessRows != 2498 || result.FailedRows != 2 || result.Progress != 100 {
+		t.Fatalf("unexpected large import result: %+v", result)
+	}
+	errors, ok := s.ImportErrors(job.ID)
+	if !ok || len(errors) != 2 {
+		t.Fatalf("expected two row errors, got %+v", errors)
+	}
+	if errors[0].RowNumber != 1201 || errors[1].RowNumber != 2002 {
+		t.Fatalf("error rows must retain physical CSV line numbers, got %+v", errors)
+	}
+	if errors[0].RawContent == "" || errors[1].RawContent == "" {
+		t.Fatalf("error rows should preserve the original row content: %+v", errors)
+	}
+
+	status := s.DataStatus()
+	if status.TotalEvents != 2498 {
+		t.Fatalf("successful rows were not written in batches: %+v", status)
 	}
 }
 
