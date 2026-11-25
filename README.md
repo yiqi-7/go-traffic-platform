@@ -118,6 +118,8 @@ docker compose up --build
 
 生产服务模板位于 deploy/go-traffic-platform.service，默认监听 127.0.0.1:8081。公开域名、线上版本和发布结果以 docs/deployment.md 中的实时验证记录为准。
 
+当前生产站点：[https://key123456.online/](https://key123456.online/)。2026-11-25 已完成 `v1.0.0` 上线、SQLite 重启恢复、公网页面与 API 验收；详细发布记录见 [部署与回滚](docs/deployment.md)。
+
 ## 真实数据接入
 
 当前服务器没有配置真实交通传感器。页面在 DEMO_DATA=false 且无事件时会明确显示“尚未接入真实数据”，不会把合成样本描述成实时路况。接入方式：

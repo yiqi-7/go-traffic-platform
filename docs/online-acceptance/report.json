@@ -1,0 +1,475 @@
+{
+  "base": "https://key123456.online",
+  "startedAt": "2026-11-25T00:32:09.799Z",
+  "finishedAt": "2026-11-25T00:32:45.655Z",
+  "cases": [
+    {
+      "route": "/dashboard",
+      "viewport": "desktop",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/alerts?level=all&status=all",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=speed",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=vehicles",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=congestion",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/overview",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/dashboard/trend",
+      "viewport": "desktop",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=vehicles",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/dashboard/intersections",
+      "viewport": "desktop",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/intersections/top?limit=10",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/alerts",
+      "viewport": "desktop",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/alerts?level=all&status=all&page=1&pageSize=20",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/imports",
+      "viewport": "desktop",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/admin/import-jobs?",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/operations",
+      "viewport": "desktop",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/admin/alerts/history?",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/aggregation-runs?",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/dashboard",
+      "viewport": "tablet",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/dashboard/overview",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/alerts?level=all&status=all",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=vehicles",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=speed",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=congestion",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/dashboard/trend",
+      "viewport": "tablet",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=vehicles",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/dashboard/intersections",
+      "viewport": "tablet",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/intersections/top?limit=10",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/alerts",
+      "viewport": "tablet",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/alerts?level=all&status=all&page=1&pageSize=20",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/imports",
+      "viewport": "tablet",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/admin/import-jobs?",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/operations",
+      "viewport": "tablet",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/admin/aggregation-runs?",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/alerts/history?",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/dashboard",
+      "viewport": "mobile",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=speed",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/overview",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/alerts?level=all&status=all",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=congestion",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=vehicles",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/dashboard/trend",
+      "viewport": "mobile",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/dashboard/trend?range=24h&metric=vehicles",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/dashboard/intersections",
+      "viewport": "mobile",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/dashboard/intersections/top?limit=10",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/alerts",
+      "viewport": "mobile",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/alerts?level=all&status=all&page=1&pageSize=20",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/imports",
+      "viewport": "mobile",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/admin/import-jobs?",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "route": "/operations",
+      "viewport": "mobile",
+      "status": 200,
+      "title": "潮汐 | 交通运行分析",
+      "url": null,
+      "bodyWidth": null,
+      "clientWidth": null,
+      "loading": null,
+      "consoleErrors": [],
+      "failedRequests": [],
+      "api": [
+        {
+          "url": "https://key123456.online/api/admin/alerts/history?",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/aggregation-runs?",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        },
+        {
+          "url": "https://key123456.online/api/admin/data-status",
+          "status": 200
+        }
+      ]
+    }
+  ]
+}

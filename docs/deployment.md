@@ -119,20 +119,38 @@ curl.exe -fsS https://key123456.online/api/admin/data-status
 ## 回滚
 
 1. `sudo systemctl stop go-traffic-platform`。
-2. 将最近的 `/opt/go-traffic-platform/server.*.bak` 安装回 `/opt/go-traffic-platform/server`。
-3. 恢复上一步备份的前端目录或最近上传版本。
+2. 从 `/var/backups/traffic-platform/<备份时间>/opt-go-traffic-platform/server` 恢复上一版二进制。
+3. 从同目录的 `www-traffic-platform/` 恢复旧前端；共享 Nginx 配置使用 `nginx-before.txt` 和对应旧站点文件核对。
 4. 仅在本次确实修改 Nginx 时，恢复对应站点配置备份并 `sudo nginx -t && sudo systemctl reload nginx`。
 5. 恢复状态库备份前先停止服务；恢复后用 `/api/health` 和核心页面验收。
 6. 不停止或修改 Sub2API，除非本次故障明确由共享 Nginx 配置引起，并先保存 `nginx -T` 输出。
 
 ## 当前部署状态
 
-尚未完成本轮线上替换的证明。此前 SSH 在认证前于 `22` 和 `2222` 端口收到连接重置，因此不能声称服务器已更新。完成本轮后，应在本节追加：
+### 2026-11-25 生产发布
 
-- 部署时间与源码提交。
-- 线上 `version`、`status`。
-- 页面与 API HTTP 状态。
-- Sub2API 保留检查结果。
-- 回滚备份路径。
+| 项目 | 实际结果 |
+| --- | --- |
+| 源码基线 | `bf756f4345095fb77ebd0f81250832b371ecd626`；本次部署记录随下一次文档提交发布 |
+| 部署时间 | 2026-11-25 08:09（Asia/Shanghai） |
+| Linux 二进制 | SHA-256 `63E247BA09FAD506E18BBA5853BD6A5282133E9847281A32BC56E8598EDD3E16` |
+| 前端资源 | `index-etG1dDz_.js`、`index-CnLHc8Ry.css` |
+| 公开域名 | `https://key123456.online/` |
+| 服务状态 | `go-traffic-platform.service`、`nginx.service`、`sub2api.service` 均为 `active` |
+| 数据存储 | `/var/lib/go-traffic-platform/state.db`，SQLite 持久化，重启后恢复 |
+| 回滚备份 | `/var/backups/traffic-platform/20261125_080805` |
 
-**当前以占位方式保留：线上部署待核验。**
+公开验收结果：
+
+- `/api/health` 返回 `200`，`data.version` 为 `v1.0.0`，`data.status` 为 `ok`。
+- `/api/admin/data-status` 返回 `200`，显示 SQLite 持久化、演示模式和数据源。
+- `/`、`/dashboard`、`/alerts`、`/imports`、`/operations` 均返回 `200`。
+- 六个页面在 1440、1024、390 px 视口共 18 个组合均为 `200`；页面无横向溢出、控制台错误或失败请求。原始验证数据见 [`online-acceptance/report.json`](online-acceptance/report.json)。
+- 线上 CSV 导入返回 `202`。测试文件含 2 行，最终为 `partially_failed`；有效行成功，非法路口准确定位到物理行号 3，错误原文可查询。
+- 线上告警从 `new` 依次切换为 `acknowledged`、`resolved`，操作人和备注已写入告警历史。
+- 手动聚合返回 `202`，任务状态为 `succeeded`，可以查询到两次窗口运行记录。
+- 重启 `go-traffic-platform.service` 后仍读取原 SQLite 状态，导入任务、告警历史与聚合记录均保留。
+- `nginx -t` 成功；Sub2API 仍监听 `127.0.0.1:8888`，`/health` 返回 `200`，进程未重启。
+- AirResume 的 `/opt/airesume-*`、两个旧 Nginx 站点配置和 ACME 残留探针已删除；检查未再发现 AirResume 文件或配置引用。
+
+验收截图按六个路由和桌面、平板、手机三个视口保存在 [`online-acceptance/`](online-acceptance/)。
