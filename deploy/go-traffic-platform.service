@@ -18,6 +18,13 @@ Environment=DIGITRAFFIC_HISTORY_ENABLED=true
 Environment=DIGITRAFFIC_WEATHERCAM_ENABLED=true
 Environment=DIGITRAFFIC_WEATHERCAM_INTERVAL=5m
 Environment=DIGITRAFFIC_WEATHERCAM_STREAM_INTERVAL=30s
+# 延迟图片序列回放默认关闭；开启前请确认 /usr/bin/ffmpeg 已安装。
+Environment=DIGITRAFFIC_WEATHERCAM_REPLAY_ENABLED=false
+Environment=DIGITRAFFIC_WEATHERCAM_REPLAY_DIR=/var/lib/go-traffic-platform/weathercam-replay
+Environment=DIGITRAFFIC_WEATHERCAM_FFMPEG_PATH=/usr/bin/ffmpeg
+Environment=DIGITRAFFIC_WEATHERCAM_REPLAY_MAX_FRAMES=60
+Environment=DIGITRAFFIC_WEATHERCAM_REPLAY_RETENTION=30m
+Environment=DIGITRAFFIC_WEATHERCAM_REPLAY_SPEED=30
 ExecStart=/opt/go-traffic-platform/server
 Restart=on-failure
 RestartSec=3

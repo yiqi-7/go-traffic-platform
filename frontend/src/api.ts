@@ -21,6 +21,24 @@ export function downloadTrafficCSV(options: { source?: string; startTime?: strin
   link.remove()
 }
 
+export async function weathercamReplayURL(stationId: string, presetId: string) {
+  const params = new URLSearchParams({ stationId, presetId })
+  const response = await fetch(`${API_BASE}/traffic/weathercams/replay?${params.toString()}`)
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!response.ok) {
+    let message = '延迟回放暂不可用'
+    if (contentType.includes('application/json')) {
+      try {
+        const envelope = await response.json() as { message?: string }
+        message = envelope.message || message
+      } catch { /* keep the human-readable fallback */ }
+    }
+    throw new Error(message)
+  }
+  if (!contentType.includes('video/mp4')) throw new Error('服务未返回可播放的 MP4 回放')
+  return URL.createObjectURL(await response.blob())
+}
+
 type Envelope<T> = { code: number | string; message: string; data: T; requestId: string; pagination?: Omit<Page<T>, 'items'> }
 
 let pendingRequests = 0

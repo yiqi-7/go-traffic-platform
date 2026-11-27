@@ -46,6 +46,11 @@
 .stream-controls button, .monitoring-viewer-controls button { display: inline-grid; place-items: center; min-width: 30px; min-height: 30px; padding: 0 8px; border: 1px solid var(--foil-line); border-radius: 8px; color: var(--foil-text); background: var(--foil-panel-raised); }
 .stream-controls button:disabled, .monitoring-viewer-controls button:disabled { opacity: .42; }
 .stream-frame-time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.stream-replay-button { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 6px 10px; border: 1px solid var(--foil-line); border-radius: 8px; color: var(--foil-text); background: rgba(233,232,240,.07); font: inherit; font-size: 12px; cursor: pointer; }
+.stream-replay-button:hover:not(:disabled), .stream-replay-button:focus-visible { border-color: var(--foil-silver-light); background: rgba(233,232,240,.13); }
+.stream-replay-button:disabled { opacity: .55; cursor: wait; }
+.monitoring-replay-link { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; color: var(--foil-text); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.monitoring-replay-error { margin: 10px 0 0; color: #f2c78e; font-size: 12px; line-height: 1.5; }
 .monitoring-viewer { position: fixed; inset: 0; z-index: 100; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 18px; background: rgba(8,7,12,.96); }
 .monitoring-viewer-toolbar, .monitoring-viewer-controls { display: flex; align-items: center; gap: 12px; color: var(--foil-text); }
 .monitoring-viewer-toolbar { min-height: 46px; }
@@ -68,5 +73,6 @@
   .monitoring-grid { grid-template-columns: 1fr; }
   .monitoring-footnote { align-items: flex-start; }
   .stream-frame-time { width: 100%; margin-left: 0; }
+  .stream-replay-button { margin-left: 0; }
   .monitoring-viewer { padding: 10px; }
 }

@@ -161,6 +161,11 @@ func main() {
 	if weathercamConfig.Enabled {
 		weathercamClient, _ = source.NewDigitrafficWeathercamClient(weathercamConfig)
 	}
+	replayConfig := source.WeathercamReplayConfigFromEnv()
+	var weathercamReplay *source.WeathercamReplay
+	if replayConfig.Enabled {
+		weathercamReplay, _ = source.NewWeathercamReplay(replayConfig)
+	}
 	var hangzhouClient *source.HangzhouCongestionClient
 	s.SetExternalSources(initialExternalSourceStatusesWithWeathercam(trafficConfig, trafficClient, trafficErr, cameraClient, weathercamClient, hangzhouClient))
 	digitraffic, digitrafficErr := source.NewDigitrafficClient(digitrafficConfig)
@@ -174,12 +179,12 @@ func main() {
 		}
 	}
 	go runExternalSourceSchedule(s, trafficClient, cameraClient, weathercamClient, hangzhouClient)
-	if err := serve(s, cameraClient, weathercamClient, hangzhouClient, digitraffic); err != nil {
+	if err := serve(s, cameraClient, weathercamClient, hangzhouClient, digitraffic, weathercamReplay); err != nil {
 		panic(err)
 	}
 }
 
-func serve(s *store.Store, cameraClient *source.CameraClient, weathercamClient *source.WeathercamClient, hangzhouClient *source.HangzhouCongestionClient, digitraffic *source.DigitrafficClient) error {
+func serve(s *store.Store, cameraClient *source.CameraClient, weathercamClient *source.WeathercamClient, hangzhouClient *source.HangzhouCongestionClient, digitraffic *source.DigitrafficClient, replay ...*source.WeathercamReplay) error {
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -188,7 +193,11 @@ func serve(s *store.Store, cameraClient *source.CameraClient, weathercamClient *
 	if listenAddr == "" {
 		listenAddr = ":" + port
 	}
-	server := &http.Server{Addr: listenAddr, Handler: newHandlerWithWeathercamSources(s, cameraClient, weathercamClient, hangzhouClient, digitraffic)}
+	var weathercamReplay *source.WeathercamReplay
+	if len(replay) > 0 {
+		weathercamReplay = replay[0]
+	}
+	server := &http.Server{Addr: listenAddr, Handler: newHandlerWithWeathercamReplaySources(s, cameraClient, weathercamClient, weathercamReplay, hangzhouClient, digitraffic)}
 	err := server.ListenAndServe()
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
@@ -209,6 +218,10 @@ func newHandlerWithSources(s *store.Store, cameras *source.CameraClient, hangzho
 }
 
 func newHandlerWithWeathercamSources(s *store.Store, cameras *source.CameraClient, weathercam *source.WeathercamClient, hangzhou *source.HangzhouCongestionClient, providers ...*source.DigitrafficClient) http.Handler {
+	return newHandlerWithWeathercamReplaySources(s, cameras, weathercam, nil, hangzhou, providers...)
+}
+
+func newHandlerWithWeathercamReplaySources(s *store.Store, cameras *source.CameraClient, weathercam *source.WeathercamClient, replay *source.WeathercamReplay, hangzhou *source.HangzhouCongestionClient, providers ...*source.DigitrafficClient) http.Handler {
 	mux := http.NewServeMux()
 	var digitraffic *source.DigitrafficClient
 	if len(providers) > 0 {
@@ -314,7 +327,10 @@ func newHandlerWithWeathercamSources(s *store.Store, cameras *source.CameraClien
 		respond(w, r, http.StatusOK, "success", map[string]any{"status": weathercam.Status(), "snapshot": weathercam.Snapshot(), "semantics": "Fintraffic / digitraffic.fi · CC BY 4.0。画面用于现场观测，不从图片推断车辆数或速度。"})
 	})
 	mux.HandleFunc("GET /api/traffic/weathercams/stream", func(w http.ResponseWriter, r *http.Request) {
-		streamWeathercam(w, r, weathercam)
+		streamWeathercamWithReplay(w, r, weathercam, replay)
+	})
+	mux.HandleFunc("GET /api/traffic/weathercams/replay", func(w http.ResponseWriter, r *http.Request) {
+		serveWeathercamReplay(w, r, replay)
 	})
 	mux.HandleFunc("GET /api/traffic/hangzhou-congestion", func(w http.ResponseWriter, r *http.Request) {
 		if hangzhou == nil {
@@ -577,6 +593,10 @@ var weathercamUpgrader = websocket.Upgrader{
 }
 
 func streamWeathercam(w http.ResponseWriter, r *http.Request, client *source.WeathercamClient) {
+	streamWeathercamWithReplay(w, r, client, nil)
+}
+
+func streamWeathercamWithReplay(w http.ResponseWriter, r *http.Request, client *source.WeathercamClient, replay *source.WeathercamReplay) {
 	if client == nil {
 		http.Error(w, "weathercam source is not enabled", http.StatusServiceUnavailable)
 		return
@@ -629,6 +649,11 @@ func streamWeathercam(w http.ResponseWriter, r *http.Request, client *source.Wea
 		if err := conn.WriteJSON(map[string]any{"type": "frame", "stationId": stationID, "presetId": presetID, "observedAt": observedAt, "contentType": "image/jpeg", "transport": "websocket-latest-snapshot"}); err != nil {
 			return false
 		}
+		if replay != nil {
+			// Recording is best effort: a disk or permission failure should not
+			// interrupt the live latest-snapshot stream.
+			_ = replay.Record(stationID, presetID, frame, observedAt)
+		}
 		return conn.WriteMessage(websocket.BinaryMessage, frame) == nil
 	}
 	if !sendFrame() {
@@ -648,6 +673,37 @@ func streamWeathercam(w http.ResponseWriter, r *http.Request, client *source.Wea
 			}
 		}
 	}
+}
+
+func serveWeathercamReplay(w http.ResponseWriter, r *http.Request, replay *source.WeathercamReplay) {
+	if replay == nil {
+		respondError(w, r, http.StatusNotImplemented, "REPLAY_DISABLED", "延迟回放未启用")
+		return
+	}
+	stationID := strings.TrimSpace(r.URL.Query().Get("stationId"))
+	presetID := strings.TrimSpace(r.URL.Query().Get("presetId"))
+	if stationID == "" || presetID == "" {
+		respondError(w, r, http.StatusBadRequest, "INVALID_CAMERA", "stationId 和 presetId 为必填项")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	path, frameCount, err := replay.BuildMP4(ctx, stationID, presetID)
+	if err != nil {
+		status := http.StatusUnprocessableEntity
+		code := "REPLAY_UNAVAILABLE"
+		if strings.Contains(strings.ToLower(err.Error()), "ffmpeg") {
+			status = http.StatusServiceUnavailable
+			code = "REPLAY_ENCODER_UNAVAILABLE"
+		}
+		respondError(w, r, status, code, err.Error())
+		return
+	}
+	defer os.Remove(path)
+	w.Header().Set("Content-Type", "video/mp4")
+	w.Header().Set("Content-Disposition", "inline; filename=weathercam-replay.mp4")
+	w.Header().Set("X-Weathercam-Replay-Frames", strconv.Itoa(frameCount))
+	http.ServeFile(w, r, path)
 }
 
 func aggregateOnce(s *store.Store, now time.Time) {

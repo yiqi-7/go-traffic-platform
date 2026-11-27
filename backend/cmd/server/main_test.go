@@ -65,6 +65,19 @@ func TestWeathercamStreamSendsMetadataAndLatestJPEG(t *testing.T) {
 	}
 }
 
+func TestWeathercamReplayEndpointReportsDisabledSource(t *testing.T) {
+	api := newHandlerWithWeathercamReplaySources(store.New(), nil, nil, nil, nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/traffic/weathercams/replay?stationId=C1&presetId=P1", nil)
+	response := httptest.NewRecorder()
+	api.ServeHTTP(response, req)
+	if response.Code != http.StatusNotImplemented {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusNotImplemented)
+	}
+	if !strings.Contains(response.Body.String(), "REPLAY_DISABLED") {
+		t.Fatalf("response = %s", response.Body.String())
+	}
+}
+
 type responseEnvelope struct {
 	Code       any             `json:"code"`
 	Message    string          `json:"message"`

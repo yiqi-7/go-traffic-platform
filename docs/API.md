@@ -70,7 +70,13 @@
 
 WebSocket 端点。连接后先发送一条 JSON 帧元数据，再发送对应的 JPEG 二进制帧；之后按 `DIGITRAFFIC_WEATHERCAM_STREAM_INTERVAL` 推送当前监控点的最新快照。它是“WebSocket 推送的快照序列”，不是上游连续视频流。服务端只接受当前快照中的站点和预置位，图片新帧直接替换旧帧。
 
-如果要做 MP4/HLS 延迟回放，需要额外保存图片帧并使用 FFmpeg 编码。由于上游画面约每 5–10 分钟才更新一次，编码视频在两张新图片之间只能重复上一帧，不会产生真实运动细节；当前接口不保存无限历史帧。
+### `GET /api/traffic/weathercams/replay?stationId=...&presetId=...`
+
+按需生成当前监控点的延迟 MP4 回放。需要在服务端启用 `DIGITRAFFIC_WEATHERCAM_REPLAY_ENABLED=true`，且监控点至少已经通过 WebSocket 接收过两张带不同观测时间的 JPEG 快照。回放使用有界磁盘缓存，默认最多保留 60 张或 30 分钟内容；重复的上游图片不会重复保存。`DIGITRAFFIC_WEATHERCAM_REPLAY_SPEED` 控制时间压缩倍数（默认 30，即 30 秒的真实间隔压缩为约 1 秒）。
+
+该端点生成的是“图片序列回放”，不包含两张快照之间真实不存在的运动细节。服务端需要可执行的 FFmpeg（可通过 `DIGITRAFFIC_WEATHERCAM_FFMPEG_PATH` 指定）；未启用时返回 `REPLAY_DISABLED`，帧数不足时返回 `REPLAY_UNAVAILABLE`，编码器不可用时返回 `REPLAY_ENCODER_UNAVAILABLE`。
+
+该接口只针对当前监控点生成 MP4，不会为全部摄像头持续录制，也不会保存无限历史帧。由于上游画面约每 5–10 分钟才更新一次，编码视频在两张新图片之间只能重复上一帧，不会产生真实运动细节；产品上应称为“延迟图片回放”或“状态变化记录”，不要理解为连续视频。
 
 ## 交通事件接入
 

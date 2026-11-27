@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Camera, ExternalLink, Maximize2, MapPin, Minus, Plus, RefreshCw, RotateCcw, Wifi, X } from 'lucide-react'
-import { api, errorMessage } from '../api'
+import { AlertTriangle, Camera, ExternalLink, Film, Maximize2, MapPin, Minus, Plus, RefreshCw, RotateCcw, Wifi, X } from 'lucide-react'
+import { api, errorMessage, weathercamReplayURL } from '../api'
 import type { WeathercamObservation, WeathercamTraffic } from '../types'
 import './MonitoringPage.css'
 
@@ -38,6 +38,9 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
   const [viewerOpen, setViewerOpen] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [replayState, setReplayState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  const [replayError, setReplayError] = useState('')
+  const [replayURL, setReplayURL] = useState('')
   const dragRef = useRef<{ pointerId: number; x: number; y: number; panX: number; panY: number } | null>(null)
 
   useEffect(() => {
@@ -75,6 +78,9 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
     setZoom(1)
     setPan({ x: 0, y: 0 })
     setStreamFrameURL((previous) => { if (previous) URL.revokeObjectURL(previous); return '' })
+    setReplayURL((previous) => { if (previous) URL.revokeObjectURL(previous); return '' })
+    setReplayState('idle')
+    setReplayError('')
     const connect = () => {
       if (cancelled) return
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -139,6 +145,19 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
   }
   const streamLabel = streamState === 'connected' ? 'WebSocket 已连接' : streamState === 'connecting' ? '正在连接画面流' : streamState === 'reconnecting' ? '画面流重连中' : streamState === 'error' ? '画面流异常' : '画面流未连接'
   const activeImage = streamFrameURL || selected?.imageUrl || ''
+  const generateReplay = async () => {
+    if (!selected || replayState === 'loading') return
+    setReplayState('loading')
+    setReplayError('')
+    try {
+      const nextURL = await weathercamReplayURL(selected.stationId, selected.presetId)
+      setReplayURL((previous) => { if (previous) URL.revokeObjectURL(previous); return nextURL })
+      setReplayState('ready')
+    } catch (reason) {
+      setReplayState('error')
+      setReplayError(errorMessage(reason))
+    }
+  }
 
   return <>
     <div className="page-intro monitoring-page-intro"><div><h1 tabIndex={-1}>监控画面</h1><p>通过 WebSocket 接收选中监控点的最新快照。上游提供图片，不是连续视频；新画面到达后会直接覆盖旧画面。</p></div><span className="monitoring-refresh-note"><RefreshCw size={14} /> 来源约 5–10 分钟更新</span></div>
@@ -162,7 +181,7 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
         })}</div>
       </section>
       <aside className="panel monitoring-detail-panel" aria-label="选中监控画面详情">
-        {selected ? <><div className="panel-header"><div><h2>画面详情</h2><span>{selected.stationName || `监控点 ${selected.stationId}`} · {selected.presetId}</span></div><span className={`monitoring-status ${streamState === 'connected' ? 'healthy' : 'warning'}`}><Wifi size={13} /> {streamLabel}</span></div><div className="monitoring-detail-image stream-stage" onWheel={handleWheel} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={() => { dragRef.current = null }} onPointerCancel={() => { dragRef.current = null }} onDoubleClick={() => setViewerOpen(true)} title="双击放大 · 滚轮缩放 · 拖动查看"><div className="stream-image-wrap" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>{activeImage ? <img src={activeImage} alt={`${selected.stationName || selected.stationId} 最新画面`} draggable={false} /> : <div className="monitoring-image-empty"><Camera size={28} />正在等待最新画面</div>}</div><span className="stream-hint"><Maximize2 size={13} /> 双击放大</span></div><div className="stream-controls"><button type="button" onClick={() => adjustZoom(zoom - .25)} disabled={zoom <= 1} aria-label="缩小画面"><Minus size={15} /></button><span>{zoom.toFixed(2)}×</span><button type="button" onClick={() => adjustZoom(zoom + .25)} disabled={zoom >= 4} aria-label="放大画面"><Plus size={15} /></button><button type="button" onClick={() => adjustZoom(1)} disabled={zoom === 1 && pan.x === 0 && pan.y === 0} aria-label="重置画面"><RotateCcw size={14} /></button><span className="stream-frame-time">{streamObservedAt ? `最新帧 ${formatDate(streamObservedAt)}` : `来源观测 ${formatDate(selected.observedAt)}`}</span></div><dl className="monitoring-detail-facts"><div><dt>位置坐标</dt><dd>{formatCoordinates(selected)}</dd></div><div><dt>采集状态</dt><dd>{selected.collectionStatus || '未提供'}</dd></div></dl><a className="monitoring-map-link" href={`https://www.openstreetmap.org/?mlat=${selected.latitude}&mlon=${selected.longitude}#map=15/${selected.latitude}/${selected.longitude}`} target="_blank" rel="noreferrer"><MapPin size={15} /> 在地图中查看位置 <ExternalLink size={14} /></a></> : <div className="empty-state"><span><Camera size={22} /></span><strong>尚未选择画面</strong><p>从左侧选择一个监控点查看详情。</p></div>}
+        {selected ? <><div className="panel-header"><div><h2>画面详情</h2><span>{selected.stationName || `监控点 ${selected.stationId}`} · {selected.presetId}</span></div><span className={`monitoring-status ${streamState === 'connected' ? 'healthy' : 'warning'}`}><Wifi size={13} /> {streamLabel}</span></div><div className="monitoring-detail-image stream-stage" onWheel={handleWheel} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={() => { dragRef.current = null }} onPointerCancel={() => { dragRef.current = null }} onDoubleClick={() => setViewerOpen(true)} title="双击放大 · 滚轮缩放 · 拖动查看"><div className="stream-image-wrap" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>{activeImage ? <img src={activeImage} alt={`${selected.stationName || selected.stationId} 最新画面`} draggable={false} /> : <div className="monitoring-image-empty"><Camera size={28} />正在等待最新画面</div>}</div><span className="stream-hint"><Maximize2 size={13} /> 双击放大</span></div><div className="stream-controls"><button type="button" onClick={() => adjustZoom(zoom - .25)} disabled={zoom <= 1} aria-label="缩小画面"><Minus size={15} /></button><span>{zoom.toFixed(2)}×</span><button type="button" onClick={() => adjustZoom(zoom + .25)} disabled={zoom >= 4} aria-label="放大画面"><Plus size={15} /></button><button type="button" onClick={() => adjustZoom(1)} disabled={zoom === 1 && pan.x === 0 && pan.y === 0} aria-label="重置画面"><RotateCcw size={14} /></button><button type="button" className="stream-replay-button" onClick={generateReplay} disabled={replayState === 'loading'}><Film size={14} /> {replayState === 'loading' ? '生成中…' : '生成延迟回放'}</button><span className="stream-frame-time">{streamObservedAt ? `最新帧 ${formatDate(streamObservedAt)}` : `来源观测 ${formatDate(selected.observedAt)}`}</span></div>{replayState === 'ready' && replayURL && <a className="monitoring-replay-link" href={replayURL} target="_blank" rel="noreferrer"><Film size={14} /> 打开 MP4 延迟回放</a>}{replayState === 'error' && <p className="monitoring-replay-error" role="status">{replayError}。需要至少两张新快照，且服务端需启用 FFmpeg 回放。</p>}<dl className="monitoring-detail-facts"><div><dt>位置坐标</dt><dd>{formatCoordinates(selected)}</dd></div><div><dt>采集状态</dt><dd>{selected.collectionStatus || '未提供'}</dd></div></dl><a className="monitoring-map-link" href={`https://www.openstreetmap.org/?mlat=${selected.latitude}&mlon=${selected.longitude}#map=15/${selected.latitude}/${selected.longitude}`} target="_blank" rel="noreferrer"><MapPin size={15} /> 在地图中查看位置 <ExternalLink size={14} /></a></> : <div className="empty-state"><span><Camera size={22} /></span><strong>尚未选择画面</strong><p>从左侧选择一个监控点查看详情。</p></div>}
       </aside>
     </div> : <section className="panel monitoring-empty-panel"><div className="empty-state"><span><Camera size={24} /></span><strong>{loading ? '正在读取监控画面' : data && !data.status.enabled ? '监控源未启用' : data && !data.status.configured ? '监控源尚未配置' : error ? '监控画面读取失败' : '暂无可用画面'}</strong><p>{error ? '请检查来源健康状态，稍后重试。' : '当前没有可展示的摄像头元数据；这不会影响交通指标统计。'}</p></div></section>}
     <p className="monitoring-footnote"><Camera size={14} /> 画面来自公共摄像头元数据源，仅用于现场核验；平台不会从画面推断车辆数、速度或拥堵分数。WebSocket 只保留当前监控点的最新帧，新的图片会覆盖旧图片。</p>
