@@ -41,10 +41,10 @@ import { createTimeline, stagger } from 'animejs'
 const navItems = [
   { to: '/dashboard', label: '运行总览', icon: LayoutDashboard, section: '分析看板' },
   { to: '/dashboard/trend', label: '交通趋势', icon: Activity, section: '分析看板' },
+  { to: '/monitoring', label: '监控画面', icon: MonitorPlay, section: '分析看板' },
   { to: '/dashboard/intersections', label: '监测点排行', icon: BarChart3, section: '分析看板' },
   { to: '/alerts', label: '异常告警', icon: Bell, section: '分析看板' },
   { to: '/sources', label: '数据来源', icon: Database, section: '分析看板' },
-  { to: '/monitoring', label: '监控画面', icon: MonitorPlay, section: '分析看板' },
   { to: '/imports', label: '数据导入', icon: CloudUpload, section: '运营后台' },
   { to: '/operations', label: '任务与记录', icon: ServerCog, section: '运营后台' },
 ]

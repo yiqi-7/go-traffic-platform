@@ -37,6 +37,24 @@
 .monitoring-image-empty { display: grid; place-items: center; align-content: center; gap: 8px; width: 100%; height: 100%; color: var(--foil-secondary); font-size: 12px; }
 .monitoring-empty-panel { min-height: 260px; display: grid; place-items: center; }
 .monitoring-footnote { display: flex; align-items: center; gap: 7px; margin: 16px 2px 0; color: var(--foil-tertiary); font-size: 12px; line-height: 1.55; }
+.stream-stage { position: relative; touch-action: none; cursor: zoom-in; }
+.stream-stage:active { cursor: grabbing; }
+.stream-image-wrap { display: grid; place-items: center; width: 100%; height: 100%; transform-origin: center; transition: transform .16s ease; }
+.stream-image-wrap img { width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
+.stream-hint { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; color: #f4f2f8; background: rgba(12,11,16,.76); font-size: 11px; }
+.stream-controls { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--foil-secondary); font-size: 12px; }
+.stream-controls button, .monitoring-viewer-controls button { display: inline-grid; place-items: center; min-width: 30px; min-height: 30px; padding: 0 8px; border: 1px solid var(--foil-line); border-radius: 8px; color: var(--foil-text); background: var(--foil-panel-raised); }
+.stream-controls button:disabled, .monitoring-viewer-controls button:disabled { opacity: .42; }
+.stream-frame-time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.monitoring-viewer { position: fixed; inset: 0; z-index: 100; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 18px; background: rgba(8,7,12,.96); }
+.monitoring-viewer-toolbar, .monitoring-viewer-controls { display: flex; align-items: center; gap: 12px; color: var(--foil-text); }
+.monitoring-viewer-toolbar { min-height: 46px; }
+.monitoring-viewer-toolbar strong { font-size: 15px; }
+.monitoring-viewer-toolbar span, .monitoring-viewer-controls span:last-child { color: var(--foil-secondary); font-size: 12px; }
+.monitoring-viewer-toolbar button { display: grid; place-items: center; margin-left: auto; width: 36px; height: 36px; border: 1px solid var(--foil-line); border-radius: 9px; color: var(--foil-text); background: transparent; }
+.monitoring-viewer-stage { display: grid; place-items: center; min-height: 0; margin: 10px 0; border: 1px solid var(--foil-line); border-radius: 12px; background: #09080d; }
+.monitoring-viewer-stage .stream-image-wrap img { max-width: 100%; max-height: 100%; }
+.monitoring-viewer-controls { justify-content: center; flex-wrap: wrap; min-height: 46px; }
 @media (max-width: 1000px) {
   .monitoring-layout { grid-template-columns: minmax(0, 1fr); }
   .monitoring-detail-panel { position: static; }
@@ -49,4 +67,6 @@
   .monitoring-source-meta { width: 100%; margin-left: 54px; }
   .monitoring-grid { grid-template-columns: 1fr; }
   .monitoring-footnote { align-items: flex-start; }
+  .stream-frame-time { width: 100%; margin-left: 0; }
+  .monitoring-viewer { padding: 10px; }
 }

@@ -15,10 +15,55 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"traffic-platform/internal/model"
 	"traffic-platform/internal/source"
 	"traffic-platform/internal/store"
 )
+
+func TestWeathercamStreamSendsMetadataAndLatestJPEG(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/stations":
+			_, _ = w.Write([]byte(`{"features":[{"id":"C01503","geometry":{"coordinates":[23.99616,60.05374]},"properties":{"id":"C01503","name":"Test camera","collectionStatus":"GATHERING","presets":[{"id":"C0150301","inCollection":true}]}}]}`))
+		case "/stations/data":
+			_, _ = w.Write([]byte(`{"dataUpdatedTime":"2026-11-27T12:45:00Z","stations":[{"id":"C01503","dataUpdatedTime":"2026-11-27T12:45:00Z","presets":[{"id":"C0150301","measuredTime":"2026-11-27T12:45:00Z"}]}]}`))
+		case "/C0150301.jpg":
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write([]byte("jpeg-frame"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	client, err := source.NewDigitrafficWeathercamClient(source.WeathercamConfig{Enabled: true, StationsURL: upstream.URL + "/stations", DataURL: upstream.URL + "/stations/data", ImageBaseURL: upstream.URL, Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	api := newHandlerWithWeathercamSources(store.New(), nil, client, nil)
+	server := httptest.NewServer(api)
+	defer server.Close()
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/api/traffic/weathercams/stream?stationId=C01503&presetId=C0150301"
+	conn, response, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if err != nil {
+		body, _ := io.ReadAll(response.Body)
+		t.Fatalf("dial weathercam stream: %v status=%s body=%s", err, response.Status, body)
+	}
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	messageType, metadata, err := conn.ReadMessage()
+	if err != nil || messageType != websocket.TextMessage || !bytes.Contains(metadata, []byte(`"type":"frame"`)) {
+		t.Fatalf("metadata frame: type=%d body=%s err=%v", messageType, metadata, err)
+	}
+	messageType, frame, err := conn.ReadMessage()
+	if err != nil || messageType != websocket.BinaryMessage || string(frame) != "jpeg-frame" {
+		t.Fatalf("jpeg frame: type=%d body=%q err=%v", messageType, frame, err)
+	}
+}
 
 type responseEnvelope struct {
 	Code       any             `json:"code"`

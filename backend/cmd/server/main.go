@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/robfig/cron/v3"
 	"traffic-platform/internal/model"
 	"traffic-platform/internal/source"
@@ -53,6 +57,23 @@ const appVersion = "v1.0.0"
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
+}
+
+// Hijack keeps upgraded WebSocket connections compatible with the request
+// metrics wrapper. The embedded http.ResponseWriter interface does not expose
+// http.Hijacker by itself.
+func (r *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	hijacker, ok := r.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, errors.New("response writer does not support hijacking")
+	}
+	return hijacker.Hijack()
+}
+
+func (r *statusRecorder) Flush() {
+	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
 }
 
 func serveFrontend(mux *http.ServeMux) string {
@@ -291,6 +312,9 @@ func newHandlerWithWeathercamSources(s *store.Store, cameras *source.CameraClien
 			return
 		}
 		respond(w, r, http.StatusOK, "success", map[string]any{"status": weathercam.Status(), "snapshot": weathercam.Snapshot(), "semantics": "Fintraffic / digitraffic.fi · CC BY 4.0。画面用于现场观测，不从图片推断车辆数或速度。"})
+	})
+	mux.HandleFunc("GET /api/traffic/weathercams/stream", func(w http.ResponseWriter, r *http.Request) {
+		streamWeathercam(w, r, weathercam)
 	})
 	mux.HandleFunc("GET /api/traffic/hangzhou-congestion", func(w http.ResponseWriter, r *http.Request) {
 		if hangzhou == nil {
@@ -537,6 +561,93 @@ func newHandlerWithWeathercamSources(s *store.Store, cameras *source.CameraClien
 	})
 
 	return withRequestID(withCORS(withMetrics(s, mux)))
+}
+
+var weathercamUpgrader = websocket.Upgrader{
+	ReadBufferSize:  1024,
+	WriteBufferSize: 1024,
+	CheckOrigin: func(r *http.Request) bool {
+		origin := strings.TrimSpace(r.Header.Get("Origin"))
+		if origin == "" {
+			return true
+		}
+		u, err := url.Parse(origin)
+		return err == nil && u.Host == r.Host
+	},
+}
+
+func streamWeathercam(w http.ResponseWriter, r *http.Request, client *source.WeathercamClient) {
+	if client == nil {
+		http.Error(w, "weathercam source is not enabled", http.StatusServiceUnavailable)
+		return
+	}
+	stationID := strings.TrimSpace(r.URL.Query().Get("stationId"))
+	presetID := strings.TrimSpace(r.URL.Query().Get("presetId"))
+	if stationID == "" || presetID == "" {
+		http.Error(w, "stationId and presetId are required", http.StatusBadRequest)
+		return
+	}
+	available := false
+	for _, item := range client.Snapshot().Cameras {
+		if item.StationID == stationID && item.PresetID == presetID {
+			available = true
+			break
+		}
+	}
+	if !available {
+		http.Error(w, "weathercam preset is not available", http.StatusNotFound)
+		return
+	}
+	conn, err := weathercamUpgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	conn.SetReadLimit(1024)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			if _, _, readErr := conn.ReadMessage(); readErr != nil {
+				return
+			}
+		}
+	}()
+
+	interval := client.Config().StreamInterval
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	sendFrame := func() bool {
+		ctx, cancel := context.WithTimeout(r.Context(), client.Config().Timeout)
+		frame, observedAt, fetchErr := client.FetchFrame(ctx, stationID, presetID)
+		cancel()
+		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		if fetchErr != nil {
+			return conn.WriteJSON(map[string]any{"type": "error", "message": fetchErr.Error()}) == nil
+		}
+		if err := conn.WriteJSON(map[string]any{"type": "frame", "stationId": stationID, "presetId": presetID, "observedAt": observedAt, "contentType": "image/jpeg", "transport": "websocket-latest-snapshot"}); err != nil {
+			return false
+		}
+		return conn.WriteMessage(websocket.BinaryMessage, frame) == nil
+	}
+	if !sendFrame() {
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+			if !sendFrame() {
+				return
+			}
+		}
+	}
 }
 
 func aggregateOnce(s *store.Store, now time.Time) {

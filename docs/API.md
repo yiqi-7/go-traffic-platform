@@ -66,6 +66,12 @@
 
 返回 Fintraffic / Digitraffic weathercam 的最新道路摄像头快照。`status` 描述来源健康与最近成功获取时间，`snapshot.cameras` 包含站点、预置位、图片地址、观测时间和坐标。该接口只提供现场画面元数据，不生成车辆数、速度或拥堵指标；图片约每 10 分钟更新，页面应同时显示观测时间和过期状态。
 
+### `GET /api/traffic/weathercams/stream?stationId=...&presetId=...`
+
+WebSocket 端点。连接后先发送一条 JSON 帧元数据，再发送对应的 JPEG 二进制帧；之后按 `DIGITRAFFIC_WEATHERCAM_STREAM_INTERVAL` 推送当前监控点的最新快照。它是“WebSocket 推送的快照序列”，不是上游连续视频流。服务端只接受当前快照中的站点和预置位，图片新帧直接替换旧帧。
+
+如果要做 MP4/HLS 延迟回放，需要额外保存图片帧并使用 FFmpeg 编码。由于上游画面约每 5–10 分钟才更新一次，编码视频在两张新图片之间只能重复上一帧，不会产生真实运动细节；当前接口不保存无限历史帧。
+
 ## 交通事件接入
 
 ### 数据源语义

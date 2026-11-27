@@ -25,26 +25,28 @@ const (
 // intentionally separate from TMS events: a frame documents what was visible
 // at a road location but does not itself contain a vehicle count or speed.
 type WeathercamConfig struct {
-	Enabled      bool
-	StationsURL  string
-	DataURL      string
-	ImageBaseURL string
-	SourceName   string
-	Interval     time.Duration
-	Timeout      time.Duration
-	UserAgent    string
+	Enabled        bool
+	StationsURL    string
+	DataURL        string
+	ImageBaseURL   string
+	SourceName     string
+	Interval       time.Duration
+	StreamInterval time.Duration
+	Timeout        time.Duration
+	UserAgent      string
 }
 
 func WeathercamConfigFromEnv() WeathercamConfig {
 	return WeathercamConfig{
-		Enabled:      isTrue(os.Getenv("DIGITRAFFIC_WEATHERCAM_ENABLED")),
-		StationsURL:  valueOr(os.Getenv("DIGITRAFFIC_WEATHERCAM_STATIONS_URL"), DefaultDigitrafficWeathercamStationsURL),
-		DataURL:      valueOr(os.Getenv("DIGITRAFFIC_WEATHERCAM_DATA_URL"), DefaultDigitrafficWeathercamDataURL),
-		ImageBaseURL: valueOr(os.Getenv("DIGITRAFFIC_WEATHERCAM_IMAGE_BASE_URL"), DefaultDigitrafficWeathercamImageURL),
-		SourceName:   valueOr(os.Getenv("DIGITRAFFIC_WEATHERCAM_SOURCE_NAME"), DigitrafficWeathercamSourceName),
-		Interval:     parseDurationEnv("DIGITRAFFIC_WEATHERCAM_INTERVAL", 5*time.Minute),
-		Timeout:      parseDurationEnv("DIGITRAFFIC_WEATHERCAM_TIMEOUT", 20*time.Second),
-		UserAgent:    valueOr(os.Getenv("DIGITRAFFIC_USER_AGENT"), "GoTrafficPlatform/1.0 (traffic data integration)"),
+		Enabled:        isTrue(os.Getenv("DIGITRAFFIC_WEATHERCAM_ENABLED")),
+		StationsURL:    valueOr(os.Getenv("DIGITRAFFIC_WEATHERCAM_STATIONS_URL"), DefaultDigitrafficWeathercamStationsURL),
+		DataURL:        valueOr(os.Getenv("DIGITRAFFIC_WEATHERCAM_DATA_URL"), DefaultDigitrafficWeathercamDataURL),
+		ImageBaseURL:   valueOr(os.Getenv("DIGITRAFFIC_WEATHERCAM_IMAGE_BASE_URL"), DefaultDigitrafficWeathercamImageURL),
+		SourceName:     valueOr(os.Getenv("DIGITRAFFIC_WEATHERCAM_SOURCE_NAME"), DigitrafficWeathercamSourceName),
+		Interval:       parseDurationEnv("DIGITRAFFIC_WEATHERCAM_INTERVAL", 5*time.Minute),
+		StreamInterval: parseDurationEnv("DIGITRAFFIC_WEATHERCAM_STREAM_INTERVAL", 30*time.Second),
+		Timeout:        parseDurationEnv("DIGITRAFFIC_WEATHERCAM_TIMEOUT", 20*time.Second),
+		UserAgent:      valueOr(os.Getenv("DIGITRAFFIC_USER_AGENT"), "GoTrafficPlatform/1.0 (traffic data integration)"),
 	}
 }
 
@@ -93,6 +95,9 @@ func NewDigitrafficWeathercamClient(cfg WeathercamConfig) (*WeathercamClient, er
 	if cfg.Interval <= 0 {
 		cfg.Interval = 5 * time.Minute
 	}
+	if cfg.StreamInterval <= 0 {
+		cfg.StreamInterval = 30 * time.Second
+	}
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 20 * time.Second
 	}
@@ -104,6 +109,52 @@ func NewDigitrafficWeathercamClient(cfg WeathercamConfig) (*WeathercamClient, er
 		httpClient: &http.Client{Timeout: cfg.Timeout},
 		status:     Status{Name: cfg.SourceName, Kind: "digitraffic-weathercam", Configured: true, Enabled: true},
 	}, nil
+}
+
+// FetchFrame retrieves one selected preset image. The station and preset must
+// already exist in the latest trusted snapshot, so callers cannot turn this
+// endpoint into an arbitrary URL proxy.
+func (c *WeathercamClient) FetchFrame(ctx context.Context, stationID, presetID string) ([]byte, time.Time, error) {
+	if c == nil {
+		return nil, time.Time{}, errors.New("Digitraffic weathercam source is disabled")
+	}
+	stationID = strings.TrimSpace(stationID)
+	presetID = strings.TrimSpace(presetID)
+	c.mu.RLock()
+	var selected *WeathercamObservation
+	for index := range c.snapshot.Cameras {
+		item := c.snapshot.Cameras[index]
+		if item.StationID == stationID && item.PresetID == presetID {
+			selected = &item
+			break
+		}
+	}
+	c.mu.RUnlock()
+	if selected == nil {
+		return nil, time.Time{}, errors.New("weathercam preset is not available in the current snapshot")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, selected.ImageURL, nil)
+	if err != nil {
+		return nil, time.Time{}, errors.New("create weathercam image request failed")
+	}
+	req.Header.Set("User-Agent", c.cfg.UserAgent)
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, time.Time{}, errors.New("weathercam image request failed")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, time.Time{}, fmt.Errorf("weathercam image returned HTTP %d", resp.StatusCode)
+	}
+	const maxImageBytes = 4 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxImageBytes+1))
+	if err != nil {
+		return nil, time.Time{}, errors.New("read weathercam image failed")
+	}
+	if len(body) == 0 || len(body) > maxImageBytes {
+		return nil, time.Time{}, errors.New("weathercam image is empty or exceeds 4 MB")
+	}
+	return body, selected.ObservedAt, nil
 }
 
 func (c *WeathercamClient) Config() WeathercamConfig { return c.cfg }
