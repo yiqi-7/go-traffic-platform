@@ -12,6 +12,7 @@
 - 事件接入支持 `source + eventId` 幂等；未知路口、未来时间和非法数值会被拒绝。
 - 服务使用 SQLite 保存事件、告警、导入任务、聚合任务和处理历史，重启后恢复；聚合结果从原始事件重建。
 - 演示模式由 `DEMO_DATA` 控制；接入真实数据后可设为 `false`，服务不会再生成合成事件。
+- 数据来源在状态接口中分层标记：`simulator`（合成演示数据）、事件 API/CSV 导入（业务接入数据）、`normalized-events` 外部事件源（可配置轮询）和摄像头元数据源（只提供图片、位置与时间）。摄像头元数据不会被转换成车辆数或平均速度。
 - 1 分钟与 5 分钟窗口聚合，通过 robfig/cron 每分钟自动重算，并保留手动执行入口；趋势比较和运营统计由当前样本与任务记录计算。
 - 趋势只展示已经结束的统计窗口；当前窗口尚未完成时不会显示为零值。
 - 指标演示口径集中记录在 [docs/assumptions.md](docs/assumptions.md)。
@@ -120,14 +121,64 @@ docker compose up --build
 
 当前生产站点：[https://key123456.online/](https://key123456.online/)。2026-11-25 已完成 `v1.0.0` 上线、SQLite 重启恢复、公网页面与 API 验收；详细发布记录见 [部署与回滚](docs/deployment.md)。
 
-## 真实数据接入
+## 数据源与真实数据接入
 
-当前服务器没有配置真实交通传感器。页面在 DEMO_DATA=false 且无事件时会明确显示“尚未接入真实数据”，不会把合成样本描述成实时路况。接入方式：
+页面和 `/api/admin/data-status` 会把数据来源分开显示。不要依据“有事件”就判断已经接入实时交通平台：
 
-1. 通过 POST /api/traffic/events 写入带时区的 RFC3339 单条事件。
-2. 在 /imports 上传 UTF-8 CSV，查看任务进度、成功行和失败行原文。
-3. 通过 /operations 手动执行聚合，或等待每分钟定时任务。
-4. 在 /alerts 完成告警确认和处理。
+| 来源 | 如何产生 | 能否作为交通指标 | 当前默认状态 |
+| --- | --- | --- | --- |
+| `simulator` | 服务内置演示生成器，每 5 分钟为 10 个路口追加样本 | 仅用于演示；不代表传感器 | `DEMO_DATA=true` 时开启 |
+| 事件 API | `POST /api/traffic/events` 写入单条业务事件 | 可以，前提是上游真实提供车辆数和平均速度 | 始终可用 |
+| CSV 导入 | `/imports` 上传，或 `POST /api/traffic/import` | 可以，前提是文件字段来自真实业务数据 | 始终可用 |
+| `normalized-events` | 配置外部 URL，按统一 `{events:[...]}` 格式轮询 | 可以，字段由外部源负责保证 | 默认关闭，需要外部接口与可选 API Key |
+| `data-gov-sg-camera` | `https://api.data.gov.sg/v1/transport/traffic-images` 摄像头元数据 | 只能展示摄像头时间、位置和图片；不会生成车辆数/速度 | 默认关闭，无 API Key；不等于指标源 |
+
+### 事件 API 与 CSV
+
+1. 通过 `POST /api/traffic/events` 写入带时区的 RFC3339 单条事件。
+2. 在 `/imports` 上传 UTF-8 CSV，查看任务进度、成功行和失败行原文。
+3. 通过 `/operations` 手动执行聚合，或等待每分钟定时任务。
+4. 在 `/alerts` 完成告警确认和处理。
+
+### 外部统一事件源
+
+将 `DEMO_DATA=false`，并设置以下变量后，服务会按 `TRAFFIC_SOURCE_INTERVAL` 轮询 `TRAFFIC_SOURCE_URL`：
+
+```env
+TRAFFIC_SOURCE_ENABLED=true
+TRAFFIC_SOURCE_KIND=normalized-events
+TRAFFIC_SOURCE_URL=https://example.invalid/traffic/events
+TRAFFIC_SOURCE_API_KEY=
+TRAFFIC_SOURCE_INTERVAL=1m
+TRAFFIC_SOURCE_TIMEOUT=10s
+```
+
+外部响应必须明确提供交通指标，不能只返回图片或坐标：
+
+```json
+{
+  "events": [
+    {
+      "eventId": "source-event-001",
+      "intersectionId": "A-101",
+      "timestamp": "2026-11-27T14:50:00+08:00",
+      "vehicleCount": 28,
+      "avgSpeed": 32.4,
+      "source": "external-source"
+    }
+  ]
+}
+```
+
+如果接口需要认证，将 `TRAFFIC_SOURCE_API_KEY` 配置为密钥；密钥只放在线上环境变量，不要写入仓库。未配置外部 URL 或 API Key 时，服务不会伪造外部数据，页面会继续显示实际可用的事件来源。
+
+### data.gov.sg 摄像头源
+
+`https://api.data.gov.sg/v1/transport/traffic-images` 是公开可访问的摄像头元数据接口。它返回时间戳、摄像头 ID、经纬度和图片 URL，不返回 `vehicleCount`、`avgSpeed` 或内部路口 ID。因此它只能作为独立的摄像头数据源，用于验证外部源连通性和展示最新摄像头时间；接入后，当前看板的车辆数、速度和拥堵指数仍需事件 API、CSV 或速度/流量接口提供。
+
+### 真实模式判定
+
+生产环境建议使用 `DEMO_DATA=false`。只有当状态接口中存在事件 API、CSV 或外部 `normalized-events` 来源的事件时，页面指标才代表已接入的业务数据；`simulator` 事件始终标记为演示数据。没有事件时页面显示“真实数据尚未接入”，不会将空值或合成数据描述成实时路况。
 
 ## 文档
 

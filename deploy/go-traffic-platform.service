@@ -10,7 +10,13 @@ WorkingDirectory=/opt/go-traffic-platform
 Environment=PORT=8081
 Environment=LISTEN_ADDR=127.0.0.1:8081
 Environment=STATE_PATH=/var/lib/go-traffic-platform/state.db
-Environment=DEMO_DATA=true
+Environment=DEMO_DATA=false
+Environment=DIGITRAFFIC_SOURCE_ENABLED=true
+Environment=DIGITRAFFIC_STATION_IDS=23014,23015
+Environment=DIGITRAFFIC_SOURCE_INTERVAL=1m
+Environment=DIGITRAFFIC_HISTORY_ENABLED=true
+Environment=DIGITRAFFIC_WEATHERCAM_ENABLED=true
+Environment=DIGITRAFFIC_WEATHERCAM_INTERVAL=5m
 ExecStart=/opt/go-traffic-platform/server
 Restart=on-failure
 RestartSec=3

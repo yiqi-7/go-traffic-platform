@@ -48,12 +48,15 @@ type Store struct {
 	dashboardLatencyTotalMs float64
 	eventRejected           int64
 	lastRequestAt           time.Time
+	externalSources         []model.ExternalSourceStatus
+	activeMetricSource      string
 	pgSyncedEvents          map[string]struct{}
 	pgSyncedAgg1m           map[string]string
 	pgSyncedAgg5m           map[string]string
 }
 
 type persistedState struct {
+	Intersections  []model.Intersection   `json:"intersections,omitempty"`
 	Version        int                    `json:"version"`
 	Events         []model.Event          `json:"events"`
 	Alerts         []model.Alert          `json:"alerts"`
@@ -148,11 +151,12 @@ func Open(statePath, databaseURL string) (*Store, error) {
 func baseStore(path string) *Store {
 	demoEnabled := !isFalse(os.Getenv("DEMO_DATA"))
 	s := &Store{
-		aggregates:   make(map[string][]model.AggregatePoint),
-		aggregates1m: make(map[string][]model.AggregatePoint),
-		statePath:    path,
-		storage:      "Memory",
-		demoEnabled:  demoEnabled,
+		aggregates:         make(map[string][]model.AggregatePoint),
+		aggregates1m:       make(map[string][]model.AggregatePoint),
+		statePath:          path,
+		storage:            "Memory",
+		demoEnabled:        demoEnabled,
+		activeMetricSource: strings.TrimSpace(os.Getenv("TRAFFIC_ACTIVE_SOURCE")),
 		intersections: []model.Intersection{
 			{ID: "A-101", Name: "滨江大道 · 江湾路", Zone: "滨江片区", Direction: "东向"},
 			{ID: "A-204", Name: "中山路 · 建设街", Zone: "中心城区", Direction: "南向"},
@@ -168,6 +172,10 @@ func baseStore(path string) *Store {
 	}
 	if path != "" {
 		s.storage = "SQLite"
+	}
+	if s.activeMetricSource != "" {
+		s.demoEnabled = false
+		s.intersections = nil
 	}
 	return s
 }
@@ -209,6 +217,9 @@ func (s *Store) loadState() bool {
 		return false
 	}
 	s.events = state.Events
+	if state.Intersections != nil {
+		s.intersections = state.Intersections
+	}
 	s.alerts = state.Alerts
 	s.histories = state.Histories
 	s.importJobs = state.ImportJobs
@@ -220,6 +231,9 @@ func (s *Store) loadState() bool {
 	s.demoLastBucket = state.DemoLastBucket
 	if state.DemoEnabled != nil {
 		s.demoEnabled = *state.DemoEnabled
+	}
+	if isFalse(os.Getenv("DEMO_DATA")) || s.activeMetricSource != "" {
+		s.demoEnabled = false
 	}
 	s.markInFlightImportsFailed()
 	s.persistLocked()
@@ -281,6 +295,7 @@ func (s *Store) persistLocked() {
 		return
 	}
 	state := persistedState{
+		Intersections:  s.intersections,
 		Version:        1,
 		Events:         s.events,
 		Alerts:         s.alerts,
@@ -448,6 +463,9 @@ func (s *Store) DataStatus() model.DataStatus {
 	defer s.mu.RUnlock()
 	sources := map[string]*model.DataSourceSummary{}
 	for _, event := range s.events {
+		if s.activeMetricSource != "" && event.Source != s.activeMetricSource {
+			continue
+		}
 		name := event.Source
 		if name == "" {
 			name = "unknown"
@@ -466,7 +484,16 @@ func (s *Store) DataStatus() model.DataStatus {
 		items = append(items, *item)
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
-	status := model.DataStatus{Storage: s.storage, Persistent: s.statePath != "" || s.db != nil, Database: s.storage, PersistenceError: s.persistenceErr, DataSources: items, DemoEnabled: s.demoEnabled, TotalEvents: len(s.events), ImportTotal: len(s.importJobs), RequestCount: s.requestCount, RequestErrors: s.requestErrors, DashboardRequests: s.dashboardRequests, EventRejected: s.eventRejected}
+	externalSources := make([]model.ExternalSourceStatus, 0, len(s.externalSources))
+	for _, provider := range s.externalSources {
+		if s.activeMetricSource != "" && provider.Name != s.activeMetricSource && provider.Name != s.activeMetricSource+"-history" {
+			continue
+		}
+		externalSources = append(externalSources, provider)
+	}
+	activeEvents := s.metricEventsLocked()
+	status := model.DataStatus{Storage: s.storage, Persistent: s.statePath != "" || s.db != nil, Database: s.storage, PersistenceError: s.persistenceErr, DataSources: items, ExternalSources: externalSources, DemoEnabled: s.demoEnabled, TotalEvents: len(activeEvents), ImportTotal: len(s.importJobs), RequestCount: s.requestCount, RequestErrors: s.requestErrors, DashboardRequests: s.dashboardRequests, EventRejected: s.eventRejected}
+	status.ActiveMetricSource = s.activeMetricSource
 	if s.dashboardRequests > 0 {
 		status.DashboardLatencyMs = round(s.dashboardLatencyTotalMs/float64(s.dashboardRequests), 1)
 	}
@@ -475,6 +502,9 @@ func (s *Store) DataStatus() model.DataStatus {
 		status.LastRequestAt = &last
 	}
 	for _, alert := range s.alerts {
+		if !s.metricIntersectionLocked(alert.IntersectionID) {
+			continue
+		}
 		if alert.Status == "resolved" {
 			status.ResolvedAlerts++
 		} else {
@@ -497,6 +527,15 @@ func (s *Store) DataStatus() model.DataStatus {
 		status.LastPersisted = &last
 	}
 	return status
+}
+
+// SetExternalSources updates volatile upstream health information. Provider
+// credentials and camera snapshots are intentionally kept outside the event
+// persistence model; this status is rebuilt when the process starts.
+func (s *Store) SetExternalSources(statuses []model.ExternalSourceStatus) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.externalSources = append([]model.ExternalSourceStatus(nil), statuses...)
 }
 
 // RecordRequest contributes to the runtime metrics exposed by the admin
@@ -573,8 +612,9 @@ func (s *Store) seedRuns(now time.Time) {
 }
 
 func (s *Store) refreshAggregatesLocked() {
-	s.aggregates1m = buildAggregates(s.events, time.Minute)
-	s.aggregates = buildAggregates(s.events, 5*time.Minute)
+	events := s.metricEventsLocked()
+	s.aggregates1m = buildAggregates(events, time.Minute)
+	s.aggregates = buildAggregates(events, 5*time.Minute)
 }
 
 func buildAggregates(events []model.Event, windowSize time.Duration) map[string][]model.AggregatePoint {
@@ -620,17 +660,22 @@ func (s *Store) Overview() model.Overview {
 	var speedSum, congestionSum float64
 	for _, summary := range latest {
 		total += summary.TotalVehicles
-		speedSum += summary.AvgSpeed
+		speedSum += summary.AvgSpeed * float64(summary.TotalVehicles)
 		congestionSum += summary.CongestionIndex
 	}
 	avgSpeed := 0.0
 	congestion := 0.0
 	if len(latest) > 0 {
-		avgSpeed = speedSum / float64(len(latest))
+		if total > 0 {
+			avgSpeed = speedSum / float64(total)
+		}
 		congestion = congestionSum / float64(len(latest))
 	}
 	active := 0
 	for _, alert := range s.alerts {
+		if !s.metricIntersectionLocked(alert.IntersectionID) {
+			continue
+		}
 		if alert.Status != "resolved" {
 			active++
 		}
@@ -640,7 +685,7 @@ func (s *Store) Overview() model.Overview {
 		hotspot = latest[0]
 	}
 	latestEvent := time.Time{}
-	for _, event := range s.events {
+	for _, event := range s.metricEventsLocked() {
 		if event.EventTime.After(latestEvent) {
 			latestEvent = event.EventTime
 		}
@@ -725,14 +770,17 @@ func (s *Store) TrendFiltered(query model.TrendQuery) model.TrendResponse {
 		start = query.StartTime.UTC()
 	}
 	points := make([]model.TrendPoint, 0)
+	events := s.metricEventsLocked()
 	for pointTime := start; pointTime.Before(end); pointTime = pointTime.Add(step) {
 		var vehicles int
+		hasData := false
 		var speedWeighted, speedWeight float64
-		for _, event := range s.events {
+		for _, event := range events {
 			if query.IntersectionID != "" && event.IntersectionID != query.IntersectionID {
 				continue
 			}
 			if !event.EventTime.Before(pointTime) && event.EventTime.Before(pointTime.Add(step)) && !event.EventTime.After(end) {
+				hasData = true
 				vehicles += event.VehicleCount
 				speedWeighted += event.AvgSpeed * float64(event.VehicleCount)
 				speedWeight += float64(event.VehicleCount)
@@ -748,12 +796,18 @@ func (s *Store) TrendFiltered(query model.TrendQuery) model.TrendResponse {
 		} else if step >= 6*time.Hour {
 			labelFormat = "01-02 15:04"
 		}
-		points = append(points, model.TrendPoint{Label: pointTime.In(time.Local).Format(labelFormat), Timestamp: pointTime.Format(time.RFC3339), TotalVehicles: vehicles, AvgSpeed: round(avgSpeed, 1), CongestionIndex: congestionIndex(vehicles, avgSpeed)})
+		points = append(points, model.TrendPoint{HasData: hasData, Label: pointTime.In(time.Local).Format(labelFormat), Timestamp: pointTime.Format(time.RFC3339), TotalVehicles: vehicles, AvgSpeed: round(avgSpeed, 1), CongestionIndex: congestionIndex(vehicles, avgSpeed)})
 	}
 	delta := 0.0
-	if len(points) > 1 {
-		first := trendValue(points[0], metric)
-		last := trendValue(points[len(points)-1], metric)
+	measured := make([]model.TrendPoint, 0, len(points))
+	for _, point := range points {
+		if point.HasData {
+			measured = append(measured, point)
+		}
+	}
+	if len(measured) > 1 {
+		first := trendValue(measured[0], metric)
+		last := trendValue(measured[len(measured)-1], metric)
 		if first != 0 {
 			delta = (last - first) / math.Abs(first) * 100
 		}
@@ -785,9 +839,15 @@ func (s *Store) TopIntersectionsFiltered(limit int, startTime, endTime *time.Tim
 func (s *Store) rangeSummariesLocked(startTime, endTime *time.Time) []model.IntersectionSummary {
 	items := make([]model.IntersectionSummary, 0, len(s.intersections))
 	for _, intersection := range s.intersections {
+		if !s.metricIntersectionLocked(intersection.ID) {
+			continue
+		}
 		vehicles := 0
 		speedWeighted, speedWeight := 0.0, 0.0
 		for _, event := range s.events {
+			if s.activeMetricSource != "" && event.Source != s.activeMetricSource {
+				continue
+			}
 			if event.IntersectionID != intersection.ID {
 				continue
 			}
@@ -833,6 +893,9 @@ func (s *Store) rangeSummariesLocked(startTime, endTime *time.Time) []model.Inte
 func (s *Store) latestSummariesLocked() []model.IntersectionSummary {
 	items := make([]model.IntersectionSummary, 0, len(s.intersections))
 	for _, intersection := range s.intersections {
+		if !s.metricIntersectionLocked(intersection.ID) {
+			continue
+		}
 		points := s.aggregates[intersection.ID]
 		if len(points) == 0 {
 			continue
@@ -862,6 +925,9 @@ func (s *Store) ListAlertsFiltered(level, status string, startTime, endTime *tim
 	defer s.mu.RUnlock()
 	items := make([]model.Alert, 0, len(s.alerts))
 	for _, alert := range s.alerts {
+		if !s.metricIntersectionLocked(alert.IntersectionID) {
+			continue
+		}
 		if level != "" && level != "all" && alert.Level != level {
 			continue
 		}
@@ -1263,6 +1329,18 @@ func (s *Store) HistoriesFiltered(startTime, endTime *time.Time) []model.AlertHi
 	defer s.mu.RUnlock()
 	histories := make([]model.AlertHistory, 0, len(s.histories))
 	for _, history := range s.histories {
+		if s.activeMetricSource != "" {
+			visible := false
+			for _, alert := range s.alerts {
+				if alert.ID == history.AlertID && s.metricIntersectionLocked(alert.IntersectionID) {
+					visible = true
+					break
+				}
+			}
+			if !visible {
+				continue
+			}
+		}
 		if startTime != nil && history.CreatedAt.Before(*startTime) {
 			continue
 		}
@@ -1280,7 +1358,7 @@ func (s *Store) RunAggregation() model.AggregationRun {
 	s.ensureCountersLocked()
 	s.refreshAggregatesLocked()
 	s.detectAlertsLocked(time.Now().UTC())
-	processed := len(s.events)
+	processed := len(s.metricEventsLocked())
 	completed := time.Now().UTC()
 	var latestRun model.AggregationRun
 	for _, windowType := range []string{"1m", "5m"} {
@@ -1302,6 +1380,9 @@ func (s *Store) RunAggregation() model.AggregationRun {
 
 func (s *Store) detectAlertsLocked(now time.Time) {
 	for _, intersection := range s.intersections {
+		if !s.metricIntersectionLocked(intersection.ID) {
+			continue
+		}
 		points := s.aggregates[intersection.ID]
 		if len(points) == 0 {
 			continue

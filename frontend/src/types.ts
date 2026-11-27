@@ -23,6 +23,7 @@ export type IntersectionSummary = {
 export type TrendPoint = {
   label: string
   timestamp: string
+  hasData: boolean
   totalVehicles: number
   avgSpeed: number
   congestionIndex: number
@@ -64,6 +65,84 @@ export type ImportJob = {
 }
 
 export type DataSourceSummary = { name: string; eventCount: number; latestEvent?: string }
+export type ExternalSourceStatus = {
+  name: string
+  kind: string
+  configured: boolean
+  enabled: boolean
+  healthy: boolean
+  lastSuccessAt?: string
+  lastError?: string
+  recordsObserved: number
+  recordsInserted?: number
+  recordsDuplicate?: number
+  recordsRejected?: number
+  lastAttemptAt?: string
+}
+export type DigitrafficStation = {
+  id: number
+  externalId: string
+  name: string
+  municipality: string
+  roadNumber: number
+  latitude: number
+  longitude: number
+  bearing: number
+  direction1: string
+  direction2: string
+  flowSensor1: number
+  flowSensor2: number
+  speedSensor1: number
+  speedSensor2: number
+  intersectionId1: string
+  intersectionId2: string
+}
+export type DigitrafficEvent = {
+  event: { id: string; intersectionId: string; eventTime: string; vehicleCount: number; avgSpeed: number; source: string }
+  stationId: number
+  direction: number
+  flowRateKplH: number
+  countEstimated: boolean
+  windowStart: string
+  windowEnd: string
+  flowSensorId: number
+  speedSensorId: number
+}
+export type DigitrafficSnapshot = {
+  stations: DigitrafficStation[]
+  events: DigitrafficEvent[]
+  dataUpdatedTime?: string
+}
+export type DigitrafficTraffic = {
+  status: ExternalSourceStatus
+  snapshot: DigitrafficSnapshot
+  semantics: string
+}
+
+export type WeathercamObservation = {
+  stationId: string
+  stationName: string
+  presetId: string
+  imageUrl: string
+  thumbnailUrl?: string
+  observedAt: string
+  latitude: number
+  longitude: number
+  collectionStatus?: string
+}
+
+export type WeathercamSnapshot = {
+  sourceName: string
+  observedAt?: string
+  dataUpdatedTime?: string
+  cameras: WeathercamObservation[]
+}
+
+export type WeathercamTraffic = {
+  status: ExternalSourceStatus
+  snapshot: WeathercamSnapshot
+}
+
 export type DataStatus = {
   storage: string
   persistent: boolean
@@ -71,6 +150,8 @@ export type DataStatus = {
   lastPersisted?: string
   persistenceError?: string
   dataSources: DataSourceSummary[]
+  externalSources?: ExternalSourceStatus[]
+  activeMetricSource?: string
   demoEnabled: boolean
   totalEvents: number
   activeAlerts: number

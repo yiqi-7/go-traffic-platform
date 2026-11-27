@@ -1,8 +1,13 @@
 # Frontend Visual References
 
-Last checked: 2026-11-24
+Last checked: 2026-11-27
 
 ## Page direction
+
+- 镭射箔 style brief（项目内用户提供）
+  - 作为当前全站视觉基准：近黑印张、银箔面板、共享灯光和局部衍射光谱。
+  - 交通流线使用单一 Canvas 计算光谱颜色，保留银底，不使用平移彩虹渐变或循环 hue-rotate。
+  - 参考实现细节记录在 [../DESIGN.md](../DESIGN.md)。
 
 - MotionSites `Data Signal`: https://motionsites.org/zh/prompts/data-signal
   - Public catalog describes a dark, glass-like SaaS page with a full-bleed video background and red/blue accents.

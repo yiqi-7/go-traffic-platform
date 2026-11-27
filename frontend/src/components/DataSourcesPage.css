@@ -1,0 +1,71 @@
+.source-summary .source-coverage {
+  margin: 18px 0 24px;
+  color: #d5d2de;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.source-summary .source-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.source-time-note {
+  margin: 12px 0 26px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #3d3a46;
+  color: #c4c1ce;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.source-disclosure {
+  border-bottom: 1px solid #3d3a46;
+  color: #eeecf5;
+}
+
+.source-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+  padding: 16px 4px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.source-disclosure > summary::-webkit-details-marker { display: none; }
+.source-disclosure > summary::marker { content: ''; }
+.source-disclosure > summary:hover { color: #ffffff; background: #19171f; }
+.source-disclosure > summary:focus-visible { outline: 2px solid #d5d2de; outline-offset: 4px; }
+.source-disclosure > summary svg { flex: 0 0 auto; color: #c4c1ce; }
+.source-disclosure[open] > summary svg { transform: rotate(180deg); }
+.source-disclosure .table-wrap { padding-bottom: 18px; }
+.source-disclosure table { min-width: 760px; }
+.source-disclosure .mobile-record-list { padding-bottom: 16px; }
+
+.source-method-content {
+  max-width: 75ch;
+  padding: 0 4px 16px;
+  color: #c4c1ce;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.source-method-content p { margin: 0 0 12px; }
+.source-disclosure-empty { margin: 0; padding: 12px 4px; color: #c4c1ce; font-size: 14px; }
+
+@media (max-width: 800px) {
+  .source-summary .source-facts { grid-template-columns: 1fr; gap: 16px; }
+  .source-summary .source-coverage { margin: 16px 0 20px; }
+  .source-summary .source-chart-heading .segmented-control { width: 100%; }
+  .source-summary .source-chart-heading .segmented-control button { flex: 1; }
+  .source-disclosure .mobile-record-meta { gap: 12px; }
+  .source-disclosure .mobile-record-meta > span { min-width: 0; }
+}

@@ -56,13 +56,35 @@
 - `storage`、`database`：字符串，描述存储引擎与数据库类型。
 - `persistent`：布尔值，表示数据是否跨服务重启保存。
 - `demoEnabled`：布尔值，表示演示数据是否启用。
-- `dataSources`：各来源事件数及最近事件时间；`simulator` 是明确的模拟数据源。
+- `dataSources`：各来源事件数及最近事件时间；`simulator` 是明确的模拟数据源。事件 API、CSV 导入和外部 `normalized-events` 源都按请求中的 `source` 记录；摄像头元数据源单独记录，不会产生交通指标事件。
 - `requestCount`、`requestErrors`、`dashboardRequests`、`dashboardLatencyMs`、`eventRejected`、`aggregationFailed`：当前服务进程内的运行统计。
 - `lastRequestAt`、`lastPersisted`：可选时间字段。
 
 `requestCount` 等进程指标在服务重启后重新计数；事件、告警、导入和聚合记录由持久化存储恢复。
 
+### `GET /api/traffic/weathercams`
+
+返回 Fintraffic / Digitraffic weathercam 的最新道路摄像头快照。`status` 描述来源健康与最近成功获取时间，`snapshot.cameras` 包含站点、预置位、图片地址、观测时间和坐标。该接口只提供现场画面元数据，不生成车辆数、速度或拥堵指标；图片约每 10 分钟更新，页面应同时显示观测时间和过期状态。
+
 ## 交通事件接入
+
+### 数据源语义
+
+看板指标只由包含 `vehicleCount` 与 `avgSpeed` 的交通事件计算。`simulator` 事件是合成演示数据；调用方通过事件 API 或 CSV 接入时，应在 `source` 中填写真实上游名称。摄像头图片、坐标和时间戳属于元数据，不能直接填入车辆数或速度字段。
+
+外部统一事件源由服务配置轮询，环境变量如下：
+
+```env
+DEMO_DATA=false
+TRAFFIC_SOURCE_ENABLED=true
+TRAFFIC_SOURCE_KIND=normalized-events
+TRAFFIC_SOURCE_URL=https://example.invalid/traffic/events
+TRAFFIC_SOURCE_API_KEY=
+TRAFFIC_SOURCE_INTERVAL=1m
+TRAFFIC_SOURCE_TIMEOUT=10s
+```
+
+响应格式为 `{ "events": [ ... ] }`，数组元素使用下方单条事件格式。需要认证的上游使用 `TRAFFIC_SOURCE_API_KEY`，服务通过 `X-API-Key` 请求头发送；未配置 URL 时不会生成任何外部事件。
 
 ### `POST /api/traffic/events`
 

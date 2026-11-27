@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,10 +11,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/robfig/cron/v3"
 	"traffic-platform/internal/model"
+	"traffic-platform/internal/source"
 	"traffic-platform/internal/store"
 )
 
@@ -105,6 +109,11 @@ func (r *statusRecorder) Write(data []byte) (int, error) {
 }
 
 func main() {
+	digitrafficConfig := source.DigitrafficConfigFromEnv()
+	if digitrafficConfig.Enabled {
+		_ = os.Setenv("DEMO_DATA", "false")
+		_ = os.Setenv("TRAFFIC_ACTIVE_SOURCE", digitrafficConfig.SourceName)
+	}
 	statePath := os.Getenv("STATE_PATH")
 	if statePath == "" {
 		statePath = filepath.Join("data", "state.db")
@@ -113,14 +122,43 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	// GenerateDemoEvents is a no-op when a real source is active; it remains
+	// here only for local demo mode compatibility.
 	s.GenerateDemoEvents(time.Now().UTC())
 	go runAggregationSchedule(s, time.Minute)
-	if err := serve(s); err != nil {
+	trafficConfig := source.ConfigFromEnv()
+	trafficClient, trafficErr := source.New(trafficConfig)
+	if trafficErr != nil {
+		trafficClient = nil
+	}
+	var cameraClient *source.CameraClient
+	if isEnvTrue("TRAFFIC_CAMERA_SOURCE_ENABLED") {
+		cameraClient = source.NewDataGovSGCameraClient()
+	}
+	weathercamConfig := source.WeathercamConfigFromEnv()
+	var weathercamClient *source.WeathercamClient
+	if weathercamConfig.Enabled {
+		weathercamClient, _ = source.NewDigitrafficWeathercamClient(weathercamConfig)
+	}
+	var hangzhouClient *source.HangzhouCongestionClient
+	s.SetExternalSources(initialExternalSourceStatusesWithWeathercam(trafficConfig, trafficClient, trafficErr, cameraClient, weathercamClient, hangzhouClient))
+	digitraffic, digitrafficErr := source.NewDigitrafficClient(digitrafficConfig)
+	if digitrafficErr != nil {
+		s.UpsertExternalSource(model.ExternalSourceStatus{Name: digitrafficConfig.SourceName, Kind: "digitraffic-tms", Enabled: true, LastError: digitrafficErr.Error()})
+	} else if digitraffic != nil {
+		s.UpsertExternalSource(externalSourceStatus(digitraffic.Status()))
+		go pollSourceAtInterval(context.Background(), digitraffic.Config().Interval, func() { syncDigitraffic(context.Background(), s, digitraffic) })
+		if isEnvTrue("DIGITRAFFIC_HISTORY_ENABLED") {
+			go runDigitrafficHistory(context.Background(), s, digitraffic)
+		}
+	}
+	go runExternalSourceSchedule(s, trafficClient, cameraClient, weathercamClient, hangzhouClient)
+	if err := serve(s, cameraClient, weathercamClient, hangzhouClient, digitraffic); err != nil {
 		panic(err)
 	}
 }
 
-func serve(s *store.Store) error {
+func serve(s *store.Store, cameraClient *source.CameraClient, weathercamClient *source.WeathercamClient, hangzhouClient *source.HangzhouCongestionClient, digitraffic *source.DigitrafficClient) error {
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
@@ -129,7 +167,7 @@ func serve(s *store.Store) error {
 	if listenAddr == "" {
 		listenAddr = ":" + port
 	}
-	server := &http.Server{Addr: listenAddr, Handler: newHandler(s)}
+	server := &http.Server{Addr: listenAddr, Handler: newHandlerWithWeathercamSources(s, cameraClient, weathercamClient, hangzhouClient, digitraffic)}
 	err := server.ListenAndServe()
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
@@ -137,14 +175,50 @@ func serve(s *store.Store) error {
 	return err
 }
 
-func newHandler(s *store.Store) http.Handler {
+func newHandler(s *store.Store, cameraClient ...*source.CameraClient) http.Handler {
+	var cameras *source.CameraClient
+	if len(cameraClient) > 0 {
+		cameras = cameraClient[0]
+	}
+	return newHandlerWithSources(s, cameras, nil)
+}
+
+func newHandlerWithSources(s *store.Store, cameras *source.CameraClient, hangzhou *source.HangzhouCongestionClient, providers ...*source.DigitrafficClient) http.Handler {
+	return newHandlerWithWeathercamSources(s, cameras, nil, hangzhou, providers...)
+}
+
+func newHandlerWithWeathercamSources(s *store.Store, cameras *source.CameraClient, weathercam *source.WeathercamClient, hangzhou *source.HangzhouCongestionClient, providers ...*source.DigitrafficClient) http.Handler {
 	mux := http.NewServeMux()
+	var digitraffic *source.DigitrafficClient
+	if len(providers) > 0 {
+		digitraffic = providers[0]
+	}
+	refreshSourceStatus := func() {
+		if digitraffic != nil {
+			s.UpsertExternalSource(externalSourceStatus(digitraffic.Status()))
+		}
+	}
+	mux.HandleFunc("GET /api/traffic/digitraffic", func(w http.ResponseWriter, r *http.Request) {
+		if digitraffic == nil {
+			status := model.ExternalSourceStatus{Name: source.DigitrafficSourceName, Kind: "digitraffic-tms"}
+			for _, item := range s.DataStatus().ExternalSources {
+				if item.Kind == "digitraffic-tms" {
+					status = item
+				}
+			}
+			respond(w, r, http.StatusOK, "数据源尚未启用或配置异常", map[string]any{"status": status, "snapshot": source.DigitrafficSnapshot{Stations: []source.DigitrafficStation{}, Events: []source.DigitrafficEvent{}}, "semantics": "Fintraffic / digitraffic.fi · CC BY 4.0"})
+			return
+		}
+		refreshSourceStatus()
+		respond(w, r, http.StatusOK, "success", map[string]any{"status": digitraffic.Status(), "snapshot": digitraffic.Snapshot(), "semantics": "Fintraffic / digitraffic.fi，CC BY 4.0。固定5分钟车辆数由官方流率（辆/小时）÷12折算并取整；速度单位km/h；平台拥堵分数由规则推算，非官方指数。"})
+	})
 	if serveFrontend(mux) == "" {
 		mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 		})
 	}
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		refreshSourceStatus()
 		status := s.DataStatus()
 		state := "ok"
 		if status.PersistenceError != "" {
@@ -153,7 +227,77 @@ func newHandler(s *store.Store) http.Handler {
 		respond(w, r, http.StatusOK, "success", map[string]any{"status": state, "service": "traffic-platform-api", "version": appVersion, "time": time.Now().UTC(), "storage": status})
 	})
 	mux.HandleFunc("GET /api/admin/data-status", func(w http.ResponseWriter, r *http.Request) {
+		refreshSourceStatus()
 		respond(w, r, http.StatusOK, "success", s.DataStatus())
+	})
+	exportEvents := func(w http.ResponseWriter, r *http.Request) {
+		start, err := queryTime(r, "startTime")
+		if err != nil {
+			respondError(w, r, http.StatusBadRequest, "INVALID_TIME", err.Error())
+			return
+		}
+		end, err := queryTime(r, "endTime")
+		if err != nil {
+			respondError(w, r, http.StatusBadRequest, "INVALID_TIME", err.Error())
+			return
+		}
+		if start != nil && end != nil && !end.After(*start) {
+			respondError(w, r, http.StatusBadRequest, "INVALID_TIME_RANGE", "endTime 必须晚于 startTime")
+			return
+		}
+
+		filename := "traffic-events.csv"
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+		w.WriteHeader(http.StatusOK)
+		// UTF-8 BOM lets spreadsheet applications recognize Chinese text without
+		// changing the wire format consumed by normal CSV readers.
+		_, _ = w.Write([]byte{0xEF, 0xBB, 0xBF})
+		writer := csv.NewWriter(w)
+		_ = writer.Write([]string{"event_id", "intersection_id", "event_time", "vehicle_count", "avg_speed", "source"})
+		for _, event := range s.ExportEvents(r.URL.Query().Get("source"), start, end) {
+			_ = writer.Write([]string{
+				safeCSVCell(event.ID),
+				safeCSVCell(event.IntersectionID),
+				event.EventTime.UTC().Format(time.RFC3339),
+				strconv.Itoa(event.VehicleCount),
+				strconv.FormatFloat(event.AvgSpeed, 'f', -1, 64),
+				safeCSVCell(event.Source),
+			})
+		}
+		writer.Flush()
+		if err := writer.Error(); err != nil {
+			return
+		}
+	}
+	mux.HandleFunc("GET /api/traffic/export.csv", exportEvents)
+	mux.HandleFunc("GET /api/admin/export.csv", exportEvents)
+	mux.HandleFunc("GET /api/traffic/cameras", func(w http.ResponseWriter, r *http.Request) {
+		if cameras == nil {
+			respond(w, r, http.StatusOK, "摄像头元数据源未启用", map[string]any{"status": map[string]any{"name": "data-gov-sg-camera", "kind": "camera-metadata", "configured": false, "enabled": false, "healthy": false, "recordsObserved": 0}, "snapshot": map[string]any{"cameras": []any{}}})
+			return
+		}
+		respond(w, r, http.StatusOK, "success", map[string]any{"status": cameras.Status(), "snapshot": cameras.Snapshot()})
+	})
+	mux.HandleFunc("GET /api/traffic/weathercams", func(w http.ResponseWriter, r *http.Request) {
+		if weathercam == nil {
+			status := model.ExternalSourceStatus{Name: source.DigitrafficWeathercamSourceName, Kind: "digitraffic-weathercam", Configured: false, Enabled: false}
+			for _, item := range s.DataStatus().ExternalSources {
+				if item.Kind == "digitraffic-weathercam" {
+					status = item
+				}
+			}
+			respond(w, r, http.StatusOK, "Digitraffic 监控源未启用", map[string]any{"status": status, "snapshot": source.WeathercamSnapshot{SourceName: source.DigitrafficWeathercamSourceName, Cameras: []source.WeathercamObservation{}}})
+			return
+		}
+		respond(w, r, http.StatusOK, "success", map[string]any{"status": weathercam.Status(), "snapshot": weathercam.Snapshot(), "semantics": "Fintraffic / digitraffic.fi · CC BY 4.0。画面用于现场观测，不从图片推断车辆数或速度。"})
+	})
+	mux.HandleFunc("GET /api/traffic/hangzhou-congestion", func(w http.ResponseWriter, r *http.Request) {
+		if hangzhou == nil {
+			respond(w, r, http.StatusOK, "杭州拥堵指数源未启用", map[string]any{"status": map[string]any{"name": "hangzhou-city-congestion-index", "kind": "city-congestion-index", "configured": false, "enabled": false, "healthy": false, "recordsObserved": 0}, "snapshot": map[string]any{"items": []any{}}})
+			return
+		}
+		respond(w, r, http.StatusOK, "success", map[string]any{"status": hangzhou.Status(), "snapshot": hangzhou.Snapshot(), "semantics": "杭州官方城市拥堵指数；不包含车辆数、平均速度或内部路口 ID"})
 	})
 	mux.HandleFunc("GET /api/dashboard/overview", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, r, http.StatusOK, "success", s.Overview())
@@ -412,6 +556,210 @@ func runAggregationSchedule(s *store.Store, interval time.Duration) {
 	scheduler.Start()
 }
 
+func runExternalSourceSchedule(s *store.Store, trafficClient *source.Client, cameraClient *source.CameraClient, weathercam *source.WeathercamClient, hangzhouClient *source.HangzhouCongestionClient) {
+	runExternalSourceScheduleContextWithWeathercam(context.Background(), s, trafficClient, cameraClient, weathercam, hangzhouClient)
+}
+
+func initialExternalSourceStatuses(cfg source.Config, trafficClient *source.Client, trafficErr error, cameras *source.CameraClient, hangzhou *source.HangzhouCongestionClient) []model.ExternalSourceStatus {
+	statuses := initialExternalSourceStatusesWithWeathercam(cfg, trafficClient, trafficErr, cameras, nil, hangzhou)
+	filtered := statuses[:0]
+	for _, status := range statuses {
+		if status.Kind == "digitraffic-weathercam" {
+			continue
+		}
+		filtered = append(filtered, status)
+	}
+	return filtered
+}
+
+func initialExternalSourceStatusesWithWeathercam(cfg source.Config, trafficClient *source.Client, trafficErr error, cameras *source.CameraClient, weathercam *source.WeathercamClient, hangzhou *source.HangzhouCongestionClient) []model.ExternalSourceStatus {
+	name, kind := cfg.Name, cfg.Kind
+	if name == "" {
+		name = "external-normalized-events"
+	}
+	if kind == "" {
+		kind = "normalized-events"
+	}
+	trafficStatus := model.ExternalSourceStatus{Name: name, Kind: kind, Enabled: cfg.Enabled}
+	if trafficClient != nil {
+		trafficStatus = externalSourceStatus(trafficClient.Status())
+	}
+	if trafficErr != nil {
+		trafficStatus.Healthy = false
+		trafficStatus.Configured = false
+		trafficStatus.LastError = trafficErr.Error()
+	}
+	statuses := []model.ExternalSourceStatus{trafficStatus}
+	if cameras != nil {
+		statuses = append(statuses, externalSourceStatus(cameras.Status()))
+	} else {
+		statuses = append(statuses, model.ExternalSourceStatus{Name: "data-gov-sg-camera", Kind: "camera-metadata"})
+	}
+	if weathercam != nil {
+		statuses = append(statuses, externalSourceStatus(weathercam.Status()))
+	} else {
+		statuses = append(statuses, model.ExternalSourceStatus{Name: source.DigitrafficWeathercamSourceName, Kind: "digitraffic-weathercam"})
+	}
+	if hangzhou != nil {
+		statuses = append(statuses, externalSourceStatus(hangzhou.Status()))
+	} else {
+		statuses = append(statuses, model.ExternalSourceStatus{Name: "hangzhou-city-congestion-index", Kind: "city-congestion-index"})
+	}
+	return statuses
+}
+
+// runExternalSourceScheduleContext performs the initial sync immediately and
+// then polls each configured provider at its own cadence. It is context aware
+// so tests and graceful shutdowns can stop the loop without leaking tickers.
+func runExternalSourceScheduleContext(ctx context.Context, s *store.Store, trafficClient *source.Client, cameraClient *source.CameraClient, hangzhouClient *source.HangzhouCongestionClient) {
+	runExternalSourceScheduleContextWithWeathercam(ctx, s, trafficClient, cameraClient, nil, hangzhouClient)
+}
+
+func runExternalSourceScheduleContextWithWeathercam(ctx context.Context, s *store.Store, trafficClient *source.Client, cameraClient *source.CameraClient, weathercam *source.WeathercamClient, hangzhouClient *source.HangzhouCongestionClient) {
+	if trafficClient == nil && cameraClient == nil && weathercam == nil && hangzhouClient == nil {
+		return
+	}
+	var statusMu sync.Mutex
+	updateStatus := func() {
+		statusMu.Lock()
+		defer statusMu.Unlock()
+		// Preserve disabled/configuration-error entries established during boot;
+		// a successful poll of another source must not erase them.
+		upsert := func(value model.ExternalSourceStatus) {
+			s.UpsertExternalSource(value)
+		}
+		if trafficClient != nil {
+			upsert(externalSourceStatus(trafficClient.Status()))
+		}
+		if cameraClient != nil {
+			upsert(externalSourceStatus(cameraClient.Status()))
+		}
+		if weathercam != nil {
+			upsert(externalSourceStatus(weathercam.Status()))
+		}
+		if hangzhouClient != nil {
+			upsert(externalSourceStatus(hangzhouClient.Status()))
+		}
+	}
+	pollTraffic := func() {
+		if trafficClient == nil {
+			return
+		}
+		syncTrafficSource(ctx, s, trafficClient)
+		updateStatus()
+	}
+	pollCamera := func() {
+		if cameraClient == nil {
+			return
+		}
+		pollCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		_, _ = cameraClient.Sync(pollCtx)
+		cancel()
+		updateStatus()
+	}
+	pollWeathercam := func() {
+		if weathercam == nil {
+			return
+		}
+		pollCtx, cancel := context.WithTimeout(ctx, weathercam.Config().Timeout)
+		_, _ = weathercam.Sync(pollCtx)
+		cancel()
+		updateStatus()
+	}
+	pollHangzhou := func() {
+		if hangzhouClient == nil {
+			return
+		}
+		pollCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		_, _ = hangzhouClient.Sync(pollCtx)
+		cancel()
+		updateStatus()
+	}
+	// Separate workers prevent a slow upstream from delaying another source.
+	var workers sync.WaitGroup
+	startWorker := func(interval time.Duration, poll func()) {
+		workers.Add(1)
+		go func() { defer workers.Done(); pollSourceAtInterval(ctx, interval, poll) }()
+	}
+	if trafficClient != nil {
+		startWorker(trafficClient.Config().Interval, pollTraffic)
+	}
+	if cameraClient != nil {
+		startWorker(5*time.Minute, pollCamera)
+	}
+	if weathercam != nil {
+		startWorker(weathercam.Config().Interval, pollWeathercam)
+	}
+	if hangzhouClient != nil {
+		startWorker(10*time.Minute, pollHangzhou)
+	}
+	workers.Wait()
+}
+
+func pollSourceAtInterval(ctx context.Context, interval time.Duration, poll func()) {
+	if interval <= 0 {
+		interval = time.Minute
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	poll()
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			if ctx.Err() != nil {
+				return
+			}
+			poll()
+			timer.Reset(interval)
+		}
+	}
+}
+
+func syncTrafficSource(ctx context.Context, s *store.Store, client *source.Client) {
+	if client == nil || ctx.Err() != nil {
+		return
+	}
+	pollCtx, cancel := context.WithTimeout(ctx, client.Config().Timeout)
+	defer cancel()
+	events, err := client.Sync(pollCtx)
+	if err != nil {
+		return
+	}
+	inserted, duplicate, rejected := 0, 0, 0
+	for _, event := range events {
+		if !s.HasIntersection(event.IntersectionID) {
+			rejected++
+			s.RecordRejectedEvent()
+			continue
+		}
+		_, wasInserted := s.AddEvent(event)
+		if wasInserted {
+			inserted++
+		} else {
+			duplicate++
+		}
+	}
+	client.RecordSyncResult(inserted, duplicate, rejected)
+}
+
+func externalSourceStatus(status source.Status) model.ExternalSourceStatus {
+	return model.ExternalSourceStatus{Name: status.Name, Kind: status.Kind, Configured: status.Configured, Enabled: status.Enabled, Healthy: status.Healthy, LastSuccessAt: status.LastSuccessAt, LastError: status.LastError, RecordsObserved: status.RecordsObserved, RecordsInserted: status.RecordsInserted, RecordsDuplicate: status.RecordsDuplicate, RecordsRejected: status.RecordsRejected, LastAttemptAt: status.LastAttemptAt}
+}
+
+func isEnvTrue(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(name))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
 func withMetrics(s *store.Store, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/health" || r.Method == http.MethodOptions {
@@ -517,4 +865,19 @@ func queryTime(r *http.Request, key string) (*time.Time, error) {
 		return nil, errors.New(key + " 必须是 RFC3339 时间")
 	}
 	return &parsed, nil
+}
+
+// safeCSVCell prevents spreadsheet applications from interpreting exported
+// identifiers and source labels as formulas when a file is opened directly.
+func safeCSVCell(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return value
+	}
+	switch value[0] {
+	case '=', '+', '-', '@':
+		return "'" + value
+	default:
+		return value
+	}
 }

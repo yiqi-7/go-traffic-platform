@@ -2,14 +2,14 @@ import { useEffect, useRef } from 'react'
 
 type FluxFieldProps = {
   className?: string
-  colors?: string[]
   lineCount?: number
   opacity?: number
+  gratingPeriodNm?: number
 }
 
 // Adapted from React Bits Flux Lines: a lightweight canvas field keeps the
 // reference's flowing magnetic lines without importing its WebGL runtime.
-export function FluxField({ className = '', colors = ['#62f4df', '#4da6ff', '#f4b36a'], lineCount = 17, opacity = 0.62 }: FluxFieldProps) {
+export function FluxField({ className = '', lineCount = 17, opacity = 0.62, gratingPeriodNm = 1500 }: FluxFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -37,14 +37,15 @@ export function FluxField({ className = '', colors = ['#62f4df', '#4da6ff', '#f4
     const draw = () => {
       context.clearRect(0, 0, width, height)
       const centerX = width * (pointer.active ? pointer.x : 0.52)
-      const centerY = height * (pointer.active ? pointer.y : 0.5)
       const lineSpacing = height / (lineCount + 1)
       const travel = reduceMotion ? 0 : time * 0.00012
+      const lampX = width * (pointer.active ? pointer.x : 0.52)
+      const lampY = height * (pointer.active ? pointer.y : 0.46)
       for (let line = 0; line < lineCount; line += 1) {
         const baseY = lineSpacing * (line + 1)
-        const color = colors[line % colors.length]
         const bend = 12 + (line % 4) * 8
-        const proximity = Math.max(0, 1 - Math.abs(baseY - centerY) / (height * 0.75))
+        const proximity = Math.max(0, 1 - Math.abs(baseY - lampY) / (height * 0.75))
+        const order = 1 + (line % 3)
         context.beginPath()
         for (let x = -16; x <= width + 16; x += 14) {
           const wave = Math.sin(x * 0.009 + line * 0.55 + travel) * bend
@@ -54,11 +55,16 @@ export function FluxField({ className = '', colors = ['#62f4df', '#4da6ff', '#f4
           if (x === -16) context.moveTo(x, y)
           else context.lineTo(x, y)
         }
+        const direction = Math.atan2(baseY - lampY, width * 0.5 - lampX)
+        const halfVector = Math.cos(direction)
+        const wavelength = 380 + Math.min(320, (gratingPeriodNm / 1500) * 320 * Math.abs(halfVector) / order)
+        const spectralWeight = Math.min(0.72, proximity * proximity * (line % 4 === 0 ? 0.74 : 0.28))
+        const color = spectralColor(wavelength, spectralWeight)
         context.strokeStyle = color
-        context.globalAlpha = opacity * (0.32 + proximity * 0.48)
+        context.globalAlpha = opacity * (0.28 + proximity * 0.45)
         context.lineWidth = line % 5 === 0 ? 1.5 : 0.75
         context.shadowColor = color
-        context.shadowBlur = line % 5 === 0 ? 9 : 4
+        context.shadowBlur = line % 5 === 0 ? 7 : 2
         context.stroke()
       }
       context.globalAlpha = 1
@@ -90,7 +96,24 @@ export function FluxField({ className = '', colors = ['#62f4df', '#4da6ff', '#f4
       canvas.removeEventListener('pointermove', onMove)
       canvas.removeEventListener('pointerleave', onLeave)
     }
-  }, [colors, lineCount, opacity])
+  }, [gratingPeriodNm, lineCount, opacity])
 
   return <canvas ref={canvasRef} className={`flux-field ${className}`} aria-hidden="true" />
+}
+
+function spectralColor(wavelength: number, weight: number) {
+  const value = Math.max(380, Math.min(700, wavelength))
+  let red = 0
+  let green = 0
+  let blue = 0
+  if (value < 440) { red = -(value - 440) / 60; blue = 1 }
+  else if (value < 490) { green = (value - 440) / 50; blue = 1 }
+  else if (value < 510) { green = 1; blue = -(value - 510) / 20 }
+  else if (value < 580) { red = (value - 510) / 70; green = 1 }
+  else if (value < 645) { red = 1; green = -(value - 645) / 65 }
+  else { red = 1 }
+  const soften = 0.42 + weight * 0.58
+  const silver = 220
+  const mix = (channel: number) => Math.round(silver * (1 - weight) + channel * 255 * weight * soften)
+  return 'rgb(' + mix(red) + ', ' + mix(green) + ', ' + mix(blue) + ')'
 }

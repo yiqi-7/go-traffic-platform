@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"traffic-platform/internal/model"
+	"traffic-platform/internal/source"
 	"traffic-platform/internal/store"
 )
 
@@ -130,6 +132,154 @@ func TestEndToEndHTTPDataPipeline(t *testing.T) {
 	status := assertJSONStatus(t, api, http.MethodGet, "/api/admin/data-status", nil, http.StatusOK, http.Header{}, nil)
 	if !bytes.Contains(status.Data, []byte(`"demoEnabled":false`)) || !bytes.Contains(status.Data, []byte(`"eventRejected":1`)) {
 		t.Fatalf("runtime status is missing real-data or rejection metrics: %s", status.Data)
+	}
+}
+
+func TestNormalizedExternalSourceSyncPersistsAndReportsOutcomes(t *testing.T) {
+	t.Setenv("DEMO_DATA", "false")
+	platformStore, err := store.Open(t.TempDir()+"/external-e2e.db", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests int
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"events":[` +
+			`{"eventId":"upstream-1","intersectionId":"A-101","timestamp":"` + time.Now().UTC().Add(-time.Minute).Format(time.RFC3339) + `","vehicleCount":16,"avgSpeed":28.5},` +
+			`{"eventId":"unknown-1","intersectionId":"X-999","timestamp":"` + time.Now().UTC().Add(-time.Minute).Format(time.RFC3339) + `","vehicleCount":8,"avgSpeed":17.0}` +
+			`]}`))
+	}))
+	defer upstream.Close()
+	client, err := source.New(source.Config{Enabled: true, Kind: "normalized-events", URL: upstream.URL, Name: "test-upstream", Timeout: time.Second, Interval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 2; i++ {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		syncTrafficSource(ctx, platformStore, client)
+		cancel()
+	}
+	status := client.Status()
+	if requests != 2 {
+		t.Fatalf("upstream requests = %d, want 2", requests)
+	}
+	if status.RecordsObserved != 2 || status.RecordsInserted != 1 || status.RecordsDuplicate != 1 || status.RecordsRejected != 2 {
+		t.Fatalf("unexpected source outcome counts: %+v", status)
+	}
+	if status.Healthy || !strings.Contains(status.LastError, "mapping is missing") {
+		t.Fatalf("unmapped events must degrade source health: %+v", status)
+	}
+	dataStatus := platformStore.DataStatus()
+	if dataStatus.TotalEvents != 1 || dataStatus.EventRejected != 2 {
+		t.Fatalf("unexpected persisted/rejected totals: %+v", dataStatus)
+	}
+	if len(dataStatus.DataSources) != 1 || dataStatus.DataSources[0].Name != "test-upstream" || dataStatus.DataSources[0].EventCount != 1 {
+		t.Fatal("normalized upstream event was not persisted under its source")
+	}
+	platformStore.SetExternalSources([]model.ExternalSourceStatus{externalSourceStatus(status)})
+	response := assertJSONStatus(t, newTestAPI(platformStore), http.MethodGet, "/api/admin/data-status", nil, http.StatusOK, http.Header{}, nil)
+	var apiStatus model.DataStatus
+	if err := json.Unmarshal(response.Data, &apiStatus); err != nil {
+		t.Fatal(err)
+	}
+	if len(apiStatus.ExternalSources) != 1 || apiStatus.ExternalSources[0].RecordsInserted != 1 || apiStatus.ExternalSources[0].RecordsRejected != 2 || apiStatus.ExternalSources[0].Healthy {
+		t.Fatalf("source counts were not exposed by status API: %s", response.Data)
+	}
+}
+
+func TestExternalSourceSchedulePreservesDisabledStatusAndCancels(t *testing.T) {
+	t.Setenv("DEMO_DATA", "false")
+	platformStore := store.New()
+	platformStore.SetExternalSources([]model.ExternalSourceStatus{
+		{Name: "broken-source", Kind: "normalized-events", Enabled: true, Configured: false, LastError: "missing URL"},
+		{Name: "data-gov-sg-camera", Kind: "camera-metadata", Enabled: false},
+	})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"events":[]}`)) }))
+	defer upstream.Close()
+	client, err := source.New(source.Config{Enabled: true, Kind: "normalized-events", URL: upstream.URL, Name: "working-source", Timeout: time.Second, Interval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { runExternalSourceScheduleContext(ctx, platformStore, client, nil, nil); close(done) }()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && !client.Status().Healthy {
+		time.Sleep(time.Millisecond * 5)
+	}
+	if !client.Status().Healthy {
+		cancel()
+		t.Fatal("scheduled source did not complete initial poll")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("schedule did not stop after context cancellation")
+	}
+	statuses := platformStore.DataStatus().ExternalSources
+	seen := map[string]model.ExternalSourceStatus{}
+	for _, status := range statuses {
+		seen[status.Name] = status
+	}
+	if seen["broken-source"].LastError != "missing URL" || seen["data-gov-sg-camera"].Enabled || !seen["working-source"].Healthy {
+		t.Fatalf("source status overwritten or missing: %+v", statuses)
+	}
+}
+
+func TestInitialExternalSourcesRetainsConfigurationErrorWithOtherProviders(t *testing.T) {
+	config := source.Config{Enabled: true, Kind: "normalized-events", Name: "broken-source"}
+	_, err := source.New(config)
+	if err == nil {
+		t.Fatal("missing URL should fail configuration")
+	}
+	cameras := source.NewDataGovSGCameraClient()
+	statuses := initialExternalSourceStatuses(config, nil, err, cameras, nil)
+	if len(statuses) != 3 || statuses[0].LastError == "" || statuses[0].Configured || !statuses[0].Enabled || !statuses[1].Enabled || statuses[2].Enabled {
+		t.Fatalf("unexpected initial statuses: %+v", statuses)
+	}
+}
+
+func TestExternalSourcesPollIndependentlyAndCancelInFlight(t *testing.T) {
+	t.Setenv("DEMO_DATA", "false")
+	platformStore := store.New()
+	cameraStarted := make(chan struct{})
+	cameraUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(cameraStarted)
+		<-r.Context().Done()
+	}))
+	defer cameraUpstream.Close()
+	trafficUpstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"events":[]}`)) }))
+	defer trafficUpstream.Close()
+	client, err := source.New(source.Config{Enabled: true, URL: trafficUpstream.URL, Interval: time.Hour, Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cameras := source.NewDataGovSGCameraClient()
+	cameras.URL = cameraUpstream.URL
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { runExternalSourceScheduleContext(ctx, platformStore, client, cameras, nil); close(done) }()
+	select {
+	case <-cameraStarted:
+	case <-time.After(time.Second):
+		t.Fatal("camera source did not start")
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && !client.Status().Healthy {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !client.Status().Healthy {
+		t.Fatal("slow camera request blocked normalized source")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("cancellation did not stop in-flight source request")
 	}
 }
 

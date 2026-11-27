@@ -7,7 +7,7 @@ These are original project prompts informed by the public visual descriptions of
 ```text
 在现有 Go 交通数据分析平台中重做运行总览页。先阅读当前 React、TypeScript、ECharts 代码和 PRD，再复用现有数据接口、路由、指标口径和告警操作，不编造数据、位置或业务能力。
 
-视觉目标：参考 MotionSites「Data Signal」的暗色全幅 SaaS 视觉和「Forecast Center」的应用仪表盘层级；用 Aceternity Background Beams 的线性空间感组织主视觉；用 React Bits Flux Lines 表现车流，Spotlight Card 只用于热点路口与主趋势的弱交互聚焦。色彩以石墨黑、烟灰、薄荷青为基底，交通告警使用暖琥珀和珊瑚红，少量亮蓝表示流向。不要复制品牌、原站文案、插图、视频、源码或未授权 Prompt。
+视觉目标：以项目提供的「镭射箔」风格说明为主：近黑印张承托银箔面，光谱由共享灯光与光栅方向计算得到，银色覆盖大部分表面；用 React Bits Flux Lines 的线性空间感表现车流，Spotlight Card 只用于热点路口与主趋势的弱交互聚焦。MotionSites、Aceternity 只作为层级和线性空间的参考，不复制品牌、原站文案、插图、视频、源码或未授权 Prompt。
 
 首屏只服务三个问题：当前城市运行如何、哪里最拥堵、最近趋势与告警是什么。视觉顺序为：页面标题与时间范围；当前车流主指标和动态流线；热点路口与拥堵等级；单行辅助指标；大尺寸趋势图和紧凑告警队列。弱化没有业务意义的装饰、重复数字卡片和英文标签。保留现有导航、刷新、路口排行和告警入口。
 

@@ -19,10 +19,14 @@ type AggregatePoint struct {
 }
 
 type Intersection struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Zone      string `json:"zone"`
-	Direction string `json:"direction"`
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	Zone       string  `json:"zone"`
+	Direction  string  `json:"direction"`
+	Latitude   float64 `json:"latitude,omitempty"`
+	Longitude  float64 `json:"longitude,omitempty"`
+	ExternalID string  `json:"externalId,omitempty"`
+	Source     string  `json:"source,omitempty"`
 }
 
 type IntersectionSummary struct {
@@ -91,27 +95,47 @@ type DataSourceSummary struct {
 	LatestEvent string `json:"latestEvent,omitempty"`
 }
 
+// ExternalSourceStatus describes a configured upstream provider. It is kept
+// separate from DataSourceSummary because camera metadata sources do not
+// create traffic metric events.
+type ExternalSourceStatus struct {
+	Name             string     `json:"name"`
+	Kind             string     `json:"kind"`
+	Configured       bool       `json:"configured"`
+	Enabled          bool       `json:"enabled"`
+	Healthy          bool       `json:"healthy"`
+	LastSuccessAt    *time.Time `json:"lastSuccessAt,omitempty"`
+	LastError        string     `json:"lastError,omitempty"`
+	RecordsObserved  int        `json:"recordsObserved"`
+	RecordsInserted  int        `json:"recordsInserted"`
+	RecordsDuplicate int        `json:"recordsDuplicate"`
+	RecordsRejected  int        `json:"recordsRejected"`
+	LastAttemptAt    *time.Time `json:"lastAttemptAt,omitempty"`
+}
+
 type DataStatus struct {
-	Storage            string              `json:"storage"`
-	Persistent         bool                `json:"persistent"`
-	Database           string              `json:"database"`
-	LastPersisted      *time.Time          `json:"lastPersisted,omitempty"`
-	PersistenceError   string              `json:"persistenceError,omitempty"`
-	DataSources        []DataSourceSummary `json:"dataSources"`
-	DemoEnabled        bool                `json:"demoEnabled"`
-	TotalEvents        int                 `json:"totalEvents"`
-	ActiveAlerts       int                 `json:"activeAlerts"`
-	ResolvedAlerts     int                 `json:"resolvedAlerts"`
-	ImportTotal        int                 `json:"importTotal"`
-	ImportSucceeded    int                 `json:"importSucceeded"`
-	AggregationRuns    int                 `json:"aggregationRuns"`
-	AggregationFailed  int                 `json:"aggregationFailed"`
-	RequestCount       int64               `json:"requestCount"`
-	RequestErrors      int64               `json:"requestErrors"`
-	DashboardRequests  int64               `json:"dashboardRequests"`
-	DashboardLatencyMs float64             `json:"dashboardLatencyMs"`
-	EventRejected      int64               `json:"eventRejected"`
-	LastRequestAt      *time.Time          `json:"lastRequestAt,omitempty"`
+	ActiveMetricSource string                 `json:"activeMetricSource,omitempty"`
+	Storage            string                 `json:"storage"`
+	Persistent         bool                   `json:"persistent"`
+	Database           string                 `json:"database"`
+	LastPersisted      *time.Time             `json:"lastPersisted,omitempty"`
+	PersistenceError   string                 `json:"persistenceError,omitempty"`
+	DataSources        []DataSourceSummary    `json:"dataSources"`
+	ExternalSources    []ExternalSourceStatus `json:"externalSources"`
+	DemoEnabled        bool                   `json:"demoEnabled"`
+	TotalEvents        int                    `json:"totalEvents"`
+	ActiveAlerts       int                    `json:"activeAlerts"`
+	ResolvedAlerts     int                    `json:"resolvedAlerts"`
+	ImportTotal        int                    `json:"importTotal"`
+	ImportSucceeded    int                    `json:"importSucceeded"`
+	AggregationRuns    int                    `json:"aggregationRuns"`
+	AggregationFailed  int                    `json:"aggregationFailed"`
+	RequestCount       int64                  `json:"requestCount"`
+	RequestErrors      int64                  `json:"requestErrors"`
+	DashboardRequests  int64                  `json:"dashboardRequests"`
+	DashboardLatencyMs float64                `json:"dashboardLatencyMs"`
+	EventRejected      int64                  `json:"eventRejected"`
+	LastRequestAt      *time.Time             `json:"lastRequestAt,omitempty"`
 }
 
 type AggregationRun struct {
@@ -139,6 +163,7 @@ type Overview struct {
 }
 
 type TrendPoint struct {
+	HasData         bool    `json:"hasData"`
 	Label           string  `json:"label"`
 	Timestamp       string  `json:"timestamp"`
 	TotalVehicles   int     `json:"totalVehicles"`

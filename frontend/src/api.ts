@@ -1,14 +1,53 @@
-import type { Alert, AlertHistory, AggregationRun, DataStatus, ImportError, ImportJob, IntersectionSummary, Overview, Page, Trend } from './types'
+import type { Alert, AlertHistory, AggregationRun, DataStatus, DigitrafficTraffic, ImportError, ImportJob, IntersectionSummary, Overview, Page, Trend, WeathercamTraffic } from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api'
 
+export function trafficExportURL(options: { source?: string; startTime?: string; endTime?: string } = {}) {
+  const params = new URLSearchParams()
+  if (options.source) params.set('source', options.source)
+  if (options.startTime) params.set('startTime', options.startTime)
+  if (options.endTime) params.set('endTime', options.endTime)
+  const query = params.toString()
+  return `${API_BASE}/traffic/export.csv${query ? `?${query}` : ''}`
+}
+
+export function downloadTrafficCSV(options: { source?: string; startTime?: string; endTime?: string } = {}) {
+  const link = document.createElement('a')
+  link.href = trafficExportURL(options)
+  link.download = 'traffic-events.csv'
+  link.rel = 'noopener'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
 type Envelope<T> = { code: number | string; message: string; data: T; requestId: string; pagination?: Omit<Page<T>, 'items'> }
 
+let pendingRequests = 0
+const requestListeners = new Set<(busy: boolean) => void>()
+export function subscribeToRequests(listener: (busy: boolean) => void) {
+  requestListeners.add(listener)
+  listener(pendingRequests > 0)
+  return () => { requestListeners.delete(listener) }
+}
+function notifyRequests() { requestListeners.forEach((listener) => listener(pendingRequests > 0)) }
+
 async function requestEnvelope<T>(path: string, init?: RequestInit): Promise<Envelope<T>> {
-  const response = await fetch(`${API_BASE}${path}`, init)
-  const envelope = (await response.json()) as Envelope<T>
-  if (!response.ok || envelope.code !== 0) throw new Error(envelope.message || '请求失败')
-	return envelope
+  pendingRequests += 1
+  notifyRequests()
+  try {
+    const response = await fetch(`${API_BASE}${path}`, init)
+    const contentType = response.headers.get('content-type') ?? ''
+    if (!contentType.includes('application/json')) {
+      throw new Error(response.ok ? '服务返回了无法识别的数据' : '交通分析服务暂未连接')
+    }
+    const envelope = (await response.json()) as Envelope<T>
+    if (!response.ok || envelope.code !== 0) throw new Error(envelope.message || '请求失败')
+    return envelope
+  } finally {
+    pendingRequests -= 1
+    notifyRequests()
+  }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -24,6 +63,8 @@ async function requestPage<T>(path: string): Promise<Page<T>> {
 export const api = {
   overview: () => request<Overview>('/dashboard/overview'),
   dataStatus: () => request<DataStatus>('/admin/data-status'),
+  digitraffic: () => request<DigitrafficTraffic>('/traffic/digitraffic'),
+  weathercams: () => request<WeathercamTraffic>('/traffic/weathercams'),
   trend: (range: string, metric: string, startTime?: string, endTime?: string, intersectionId?: string) => {
     const params = new URLSearchParams()
     params.append('range', range)

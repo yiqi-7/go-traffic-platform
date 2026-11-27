@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -262,6 +263,14 @@ func (s *Store) loadPostgresOperationalRecords() error {
 	if len(demoRaw) > 0 {
 		_ = json.Unmarshal(demoRaw, &s.demoEnabled)
 	}
+	if isFalse(os.Getenv("DEMO_DATA")) || s.activeMetricSource != "" {
+		s.demoEnabled = false
+	}
+	var locationsRaw []byte
+	_ = s.db.QueryRow(`SELECT payload FROM platform_settings WHERE setting_key = 'intersections'`).Scan(&locationsRaw)
+	if len(locationsRaw) > 0 {
+		_ = json.Unmarshal(locationsRaw, &s.intersections)
+	}
 	return nil
 }
 
@@ -359,6 +368,9 @@ func (s *Store) persistPostgres() error {
 		return err
 	}
 	if err := setJSONSetting(tx, "demo_enabled", s.demoEnabled); err != nil {
+		return err
+	}
+	if err := setJSONSetting(tx, "intersections", s.intersections); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

@@ -127,6 +127,31 @@ curl.exe -fsS https://key123456.online/api/admin/data-status
 
 ## 当前部署状态
 
+### 2026-11-27 Lapinjärvi 官方数据源发布
+
+| 项目 | 实际结果 |
+| --- | --- |
+| 部署主机 | `VM-0-7-ubuntu` / `43.172.91.67` |
+| 公开域名 | `https://key123456.online/` |
+| 数据范围 | 芬兰 Lapinjärvi，TMS 站点 `23014` / `23015`，共四个道路方向 |
+| 当前指标源 | `digitraffic-lapinjarvi`；平台演示数据已停产，历史演示记录保留但不参与当前看板 |
+| 实时窗口 | Fintraffic 固定 5 分钟窗口；每 1 分钟轮询，流率单位 `kpl/h` 除以 12 后作为估算车辆数 |
+| 历史窗口 | 官方 raw CSV 按有效单车记录聚合；无记录的窗口不补零 |
+| 状态库 | `/var/lib/go-traffic-platform/state.db`，SQLite 持久化 |
+| 本次二进制 SHA-256 | `E977593CDF51A37790574F974F55D021753A1891B74A883EAA20FDFBDA3A391B` |
+| 备份目录 | `/var/backups/traffic-platform/20261127_174500` |
+
+本次公开验收：
+
+- `https://key123456.online/`、`/dashboard`、`/sources`、`/dashboard/trend`、`/dashboard/intersections` 均返回 `200`；发布的 JS/CSS 资源均返回 `200`。
+- `/api/health` 为 `200`，平台状态 `ok`，当前指标源为 `digitraffic-lapinjarvi`，SQLite 持久化且 `demoEnabled=false`。
+- `/api/traffic/digitraffic` 返回两个站点及四方向固定窗口观测；上游状态 `healthy=true`。
+- `/api/admin/data-status` 仅列当前 Digitraffic 实时源和历史源，不显示已归档演示、杭州或摄像头源；当前来源事件数为 7,207（验收时）。
+- 历史回填源首次运行扫描两站过去七日原始 CSV，发现 73,756 条有效观测、写入 7,187 个有数据窗口；实时窗口独立写入并与历史事件 ID 幂等去重。失败或缺少历史文件的日期在下一次六小时同步重试。
+- `/api/dashboard/trend?range=24h&metric=vehicles` 返回 24 个桶，其中 13 个有真实观测；无数据桶保持空白。
+- `go-traffic-platform`、`sub2api`、`nginx` 均为 `active`。
+- 发布前后均保留服务器 SQLite 状态库；本次服务二进制和前端备份位于上表备份目录。
+
 ### 2026-11-25 生产发布
 
 | 项目 | 实际结果 |
