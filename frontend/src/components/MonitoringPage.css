@@ -67,7 +67,10 @@
 .stream-replay-button { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 6px 10px; border: 1px solid var(--foil-line); border-radius: 8px; color: var(--foil-text); background: rgba(233,232,240,.07); font: inherit; font-size: 12px; cursor: pointer; }
 .stream-replay-button:hover:not(:disabled), .stream-replay-button:focus-visible { border-color: var(--foil-silver-light); background: rgba(233,232,240,.13); }
 .stream-replay-button:disabled { opacity: .55; cursor: wait; }
-.monitoring-replay-link { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; color: var(--foil-text); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.monitoring-replay-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
+.monitoring-replay-link { display: inline-flex; align-items: center; gap: 7px; color: var(--foil-text); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.monitoring-replay-link:hover, .monitoring-replay-link:focus-visible { color: var(--foil-silver-light); }
+.monitoring-replay-download { color: var(--foil-secondary); }
 .monitoring-replay-error { margin: 10px 0 0; color: #f2c78e; font-size: 12px; line-height: 1.5; }
 .monitoring-viewer { position: fixed; inset: 0; z-index: 100; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: auto; height: auto; min-height: 0; box-sizing: border-box; overflow: hidden; padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); background: rgba(8,7,12,.96); }
 .monitoring-viewer-toolbar, .monitoring-viewer-controls { display: flex; align-items: center; gap: 12px; color: var(--foil-text); }

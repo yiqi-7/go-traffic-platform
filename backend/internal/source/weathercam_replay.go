@@ -46,9 +46,12 @@ type replayFrame struct {
 // WeathercamReplay keeps a bounded history for each selected station and
 // preset. It never polls every camera or retains an unbounded memory queue.
 type WeathercamReplay struct {
-	cfg      WeathercamReplayConfig
-	mu       sync.Mutex
-	encoding chan struct{}
+	cfg          WeathercamReplayConfig
+	mu           sync.Mutex
+	encoding     chan struct{}
+	cleanupStop  chan struct{}
+	cleanupDone  chan struct{}
+	closeCleanup sync.Once
 }
 
 func NewWeathercamReplay(cfg WeathercamReplayConfig) (*WeathercamReplay, error) {
@@ -73,7 +76,42 @@ func NewWeathercamReplay(cfg WeathercamReplayConfig) (*WeathercamReplay, error) 
 	if err := os.MkdirAll(cfg.Dir, 0o750); err != nil {
 		return nil, fmt.Errorf("create weathercam replay directory: %w", err)
 	}
-	return &WeathercamReplay{cfg: cfg, encoding: make(chan struct{}, 1)}, nil
+	replay := &WeathercamReplay{
+		cfg:         cfg,
+		encoding:    make(chan struct{}, 1),
+		cleanupStop: make(chan struct{}),
+		cleanupDone: make(chan struct{}),
+	}
+	// Clean old frames and abandoned MP4 artifacts on startup, then keep the
+	// cache bounded even when no viewer is currently connected. The default
+	// retention is 30 minutes, so the cleanup cadence is also 30 minutes.
+	_ = replay.Cleanup()
+	go replay.runCleanup()
+	return replay, nil
+}
+
+// Close stops the background cleanup loop. The server currently runs until
+// process termination, while tests and embedders can call Close explicitly.
+func (r *WeathercamReplay) Close() {
+	if r == nil || r.cleanupStop == nil {
+		return
+	}
+	r.closeCleanup.Do(func() { close(r.cleanupStop) })
+	<-r.cleanupDone
+}
+
+func (r *WeathercamReplay) runCleanup() {
+	defer close(r.cleanupDone)
+	ticker := time.NewTicker(30 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			_ = r.Cleanup()
+		case <-r.cleanupStop:
+			return
+		}
+	}
 }
 
 func (r *WeathercamReplay) Config() WeathercamReplayConfig {
@@ -85,6 +123,98 @@ func (r *WeathercamReplay) Config() WeathercamReplayConfig {
 
 func (r *WeathercamReplay) RecordingEnabled() bool {
 	return r != nil && r.cfg.Enabled
+}
+
+// Cleanup removes expired snapshots and abandoned replay artifacts. It is
+// safe to call while recording or encoding; the lock is held only while the
+// directory inventory and removals are performed, never during FFmpeg work.
+func (r *WeathercamReplay) Cleanup() error {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cutoff := time.Now().UTC().Add(-r.cfg.Retention)
+	entries, err := os.ReadDir(r.cfg.Dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("read weathercam replay directory: %w", err)
+	}
+	var firstErr error
+	for _, station := range entries {
+		if !station.IsDir() || strings.HasPrefix(station.Name(), ".") {
+			continue
+		}
+		stationDir := filepath.Join(r.cfg.Dir, station.Name())
+		presets, readErr := os.ReadDir(stationDir)
+		if readErr != nil {
+			if firstErr == nil {
+				firstErr = readErr
+			}
+			continue
+		}
+		for _, preset := range presets {
+			if !preset.IsDir() {
+				continue
+			}
+			dir := filepath.Join(stationDir, preset.Name())
+			frames, listErr := listReplayFrames(dir)
+			if listErr != nil {
+				if firstErr == nil {
+					firstErr = listErr
+				}
+				continue
+			}
+			_ = r.pruneLocked(dir, frames)
+			// A process crash can leave Record's temporary JPEG behind. It is
+			// not part of listReplayFrames, so remove it by modification time.
+			if files, readErr := os.ReadDir(dir); readErr == nil {
+				for _, file := range files {
+					if file.IsDir() || !strings.HasPrefix(file.Name(), ".frame-") {
+						continue
+					}
+					path := filepath.Join(dir, file.Name())
+					if info, statErr := os.Stat(path); statErr == nil && info.ModTime().UTC().Before(cutoff) {
+						_ = os.Remove(path)
+					}
+				}
+			}
+			if empty, readErr := os.ReadDir(dir); readErr == nil && len(empty) == 0 {
+				_ = os.Remove(dir)
+			}
+		}
+		if empty, readErr := os.ReadDir(stationDir); readErr == nil && len(empty) == 0 {
+			_ = os.Remove(stationDir)
+		}
+	}
+	// BuildMP4 normally removes its output after the HTTP response. These
+	// stale files can survive a process crash or disconnected client, so clear
+	// only artifacts older than the configured retention window.
+	for _, entry := range entries {
+		if !entry.IsDir() && !strings.HasPrefix(entry.Name(), "weathercam-replay-") && !strings.HasPrefix(entry.Name(), ".frame-") {
+			continue
+		}
+		path := filepath.Join(r.cfg.Dir, entry.Name())
+		info, statErr := os.Stat(path)
+		if statErr != nil || !info.ModTime().UTC().Before(cutoff) {
+			continue
+		}
+		if entry.IsDir() && !strings.HasPrefix(entry.Name(), ".encode-") {
+			continue
+		}
+		var removeErr error
+		if entry.IsDir() {
+			removeErr = os.RemoveAll(path)
+		} else {
+			removeErr = os.Remove(path)
+		}
+		if removeErr != nil && firstErr == nil {
+			firstErr = removeErr
+		}
+	}
+	return firstErr
 }
 
 // Record stores one JPEG only when its observation timestamp is newer than the
