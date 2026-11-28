@@ -129,6 +129,9 @@ export type WeathercamObservation = {
   latitude: number
   longitude: number
   collectionStatus?: string
+  region?: string
+  regionCode?: number
+  municipality?: string
 }
 
 export type WeathercamSnapshot = {
@@ -136,6 +139,7 @@ export type WeathercamSnapshot = {
   observedAt?: string
   dataUpdatedTime?: string
   cameras: WeathercamObservation[]
+  regionsLoading?: boolean
 }
 
 export type WeathercamTraffic = {

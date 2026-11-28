@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertTriangle, Camera, ChevronLeft, ChevronRight, ExternalLink, Film, Maximize2, MapPin, Minus, Plus, RotateCcw, Wifi, X } from 'lucide-react'
 import { api, errorMessage, weathercamReplayURL } from '../api'
 import type { WeathercamObservation, WeathercamTraffic } from '../types'
@@ -44,7 +45,9 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(24)
   const [pageInput, setPageInput] = useState('1')
+  const [regionFilter, setRegionFilter] = useState('all')
   const dragRef = useRef<{ pointerId: number; x: number; y: number; panX: number; panY: number } | null>(null)
+  const viewerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let active = true
@@ -69,13 +72,15 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
     // edited upstream and must not move a camera to another page.
     return a.stationId.localeCompare(b.stationId) || a.presetId.localeCompare(b.presetId) || (a.stationName || '').localeCompare(b.stationName || '', 'zh-CN')
   }), [data])
-  const pageCount = Math.max(1, Math.ceil(cameras.length / pageSize))
-  const visibleCameras = useMemo(() => cameras.slice((page - 1) * pageSize, page * pageSize), [cameras, page, pageSize])
-  const rangeStart = cameras.length ? (page - 1) * pageSize + 1 : 0
-  const rangeEnd = Math.min(page * pageSize, cameras.length)
+  const regionOptions = useMemo(() => [...new Set(cameras.map((camera) => camera.region?.trim() || '未标注区域'))].sort((a, b) => a.localeCompare(b, 'zh-CN')), [cameras])
+  const filteredCameras = useMemo(() => regionFilter === 'all' ? cameras : cameras.filter((camera) => (camera.region?.trim() || '未标注区域') === regionFilter), [cameras, regionFilter])
+  const pageCount = Math.max(1, Math.ceil(filteredCameras.length / pageSize))
+  const visibleCameras = useMemo(() => filteredCameras.slice((page - 1) * pageSize, page * pageSize), [filteredCameras, page, pageSize])
+  const rangeStart = filteredCameras.length ? (page - 1) * pageSize + 1 : 0
+  const rangeEnd = Math.min(page * pageSize, filteredCameras.length)
   const goToPage = (nextPage: number) => {
     const bounded = Math.min(pageCount, Math.max(1, nextPage))
-    const firstCamera = cameras[(bounded - 1) * pageSize]
+    const firstCamera = filteredCameras[(bounded - 1) * pageSize]
     setPage(bounded)
     setPageInput(String(bounded))
     if (firstCamera) setSelectedId(cameraKey(firstCamera))
@@ -84,17 +89,17 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
     setPageSize(nextSize)
     setPage(1)
     setPageInput('1')
-    if (cameras[0]) setSelectedId(cameraKey(cameras[0]))
+    if (filteredCameras[0]) setSelectedId(cameraKey(filteredCameras[0]))
   }
   const paginationItems = useMemo(() => {
     const values = new Set<number>([1, pageCount])
     for (let value = Math.max(1, page - 2); value <= Math.min(pageCount, page + 2); value += 1) values.add(value)
     return [...values].sort((a, b) => a - b)
   }, [page, pageCount])
-  const selected = cameras.find((camera) => cameraKey(camera) === selectedId) ?? cameras[0]
-  const staleCount = cameras.filter((camera) => cameraIsStale(camera, now)).length
-  const statusLabel = error ? '获取异常' : loading && !data ? '读取中' : !data ? '等待获取' : !data.status.enabled ? '未启用' : !data.status.configured ? '未配置' : data.status.lastError ? '获取异常' : staleCount > 0 ? '部分过期' : data.status.healthy && cameras.length ? '已接入' : cameras.length ? '已读取' : '暂无画面'
-  const statusTone = error || data?.status.lastError || staleCount > 0 ? 'warning' : data?.status.healthy && cameras.length ? 'healthy' : 'neutral'
+  const selected = filteredCameras.find((camera) => cameraKey(camera) === selectedId) ?? filteredCameras[0]
+  const staleCount = filteredCameras.filter((camera) => cameraIsStale(camera, now)).length
+  const statusLabel = error ? '获取异常' : loading && !data ? '读取中' : !data ? '等待获取' : !data.status.enabled ? '未启用' : !data.status.configured ? '未配置' : data.status.lastError ? '获取异常' : staleCount > 0 ? '部分过期' : data.status.healthy && filteredCameras.length ? '已接入' : filteredCameras.length ? '已读取' : '暂无画面'
+  const statusTone = error || data?.status.lastError || staleCount > 0 ? 'warning' : data?.status.healthy && filteredCameras.length ? 'healthy' : 'neutral'
   const selectedStationID = selected?.stationId
   const selectedPresetID = selected?.presetId
 
@@ -108,7 +113,15 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
 
   useEffect(() => {
     setPage(1)
-  }, [pageSize])
+  }, [pageSize, regionFilter])
+
+  useEffect(() => {
+    if (regionFilter !== 'all' && !regionOptions.includes(regionFilter)) setRegionFilter('all')
+  }, [regionFilter, regionOptions])
+
+  useEffect(() => {
+    if (filteredCameras.length && (!selectedId || !filteredCameras.some((camera) => cameraKey(camera) === selectedId))) setSelectedId(cameraKey(filteredCameras[0]))
+  }, [filteredCameras, selectedId])
 
   useEffect(() => {
     if (!selectedStationID || !selectedPresetID) return undefined
@@ -162,12 +175,40 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
 
   useEffect(() => {
     if (!viewerOpen) return undefined
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setViewerOpen(false) }
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const shell = document.querySelector<HTMLElement>('.app-shell')
+    const wasInert = shell?.inert ?? false
+    if (shell) shell.inert = true
+    viewerRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setViewerOpen(false)
+      if (event.key !== 'Tab') return
+      const buttons = [...(viewerRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
+      const first = buttons[0]
+      const last = buttons[buttons.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
+      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+    }
+    const fit = () => { setZoom(1); setPan({ x: 0, y: 0 }); dragRef.current = null }
     document.addEventListener('keydown', close)
+    window.addEventListener('resize', fit)
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => { document.removeEventListener('keydown', close); document.body.style.overflow = previousOverflow }
+    return () => {
+      document.removeEventListener('keydown', close)
+      window.removeEventListener('resize', fit)
+      document.body.style.overflow = previousOverflow
+      if (shell) shell.inert = wasInert
+      previousFocus?.focus({ preventScroll: true })
+    }
   }, [viewerOpen])
+
+  const openViewer = () => {
+    setZoom(1)
+    setPan({ x: 0, y: 0 })
+    dragRef.current = null
+    setViewerOpen(true)
+  }
 
   const adjustZoom = (next: number) => {
     const value = Math.min(4, Math.max(1, next))
@@ -176,6 +217,7 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
   }
   const handleWheel = (event: React.WheelEvent<HTMLDivElement>) => { event.preventDefault(); adjustZoom(zoom + (event.deltaY < 0 ? 0.25 : -0.25)) }
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.target instanceof Element && event.target.closest('button, a')) return
     if (zoom <= 1) return
     event.currentTarget.setPointerCapture(event.pointerId)
     dragRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y }
@@ -208,8 +250,8 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
     {cameras.length ? <div className="monitoring-layout">
       <section className="panel monitoring-grid-panel" aria-label="监控画面列表">
         <div className="monitoring-grid-header">
-          <div className="monitoring-grid-heading"><div><h2>监控点</h2><span>{rangeStart}–{rangeEnd} / 共 {cameras.length} 个</span></div><span className={`monitoring-status ${statusTone}`}>{statusLabel}</span></div>
-          <div className="monitoring-grid-tools"><label htmlFor="monitoring-page-size">每页</label><select id="monitoring-page-size" value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))}><option value={12}>12 个</option><option value={24}>24 个</option><option value={48}>48 个</option><option value={96}>96 个</option></select><span className="monitoring-sync-meta">{data?.status.lastSuccessAt ? `同步于 ${formatDate(data.status.lastSuccessAt)}` : '等待同步'}{staleCount ? ` · ${staleCount} 个过期` : ''}</span></div>
+          <div className="monitoring-grid-heading"><div><h2>监控点</h2><span>{rangeStart}–{rangeEnd} / 共 {filteredCameras.length} 个</span></div><span className={`monitoring-status ${statusTone}`}>{statusLabel}</span></div>
+          <div className="monitoring-grid-tools"><label htmlFor="monitoring-region">区域</label><select id="monitoring-region" value={regionFilter} onChange={(event) => { setRegionFilter(event.target.value); setPage(1); setPageInput('1') }}><option value="all">全部区域</option>{regionOptions.map((region) => <option key={region} value={region}>{region}</option>)}</select><label htmlFor="monitoring-page-size">每页</label><select id="monitoring-page-size" value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))}><option value={12}>12 个</option><option value={24}>24 个</option><option value={48}>48 个</option><option value={96}>96 个</option></select><span className="monitoring-sync-meta">{data?.status.lastSuccessAt ? `同步于 ${formatDate(data.status.lastSuccessAt)}` : '等待同步'}{staleCount ? ` · ${staleCount} 个过期` : ''}{data?.snapshot.regionsLoading ? ' · 区域同步中' : ''}</span></div>
         </div>
         <div className="monitoring-grid">{visibleCameras.map((camera) => {
           const stale = cameraIsStale(camera, now)
@@ -218,14 +260,32 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
             <span className="monitoring-card-image">{camera.imageUrl ? <img src={camera.thumbnailUrl || camera.imageUrl} alt={`${camera.stationName || camera.stationId} 监控画面`} loading="lazy" referrerPolicy="no-referrer" /> : <span className="monitoring-image-empty"><Camera size={22} />暂无图像</span>}<span className={`monitoring-card-state ${stale ? 'warning' : ''}`}>{stale ? '已过期' : '最新'}</span></span>
             <span className="monitoring-card-info"><strong>{camera.stationName || `监控点 ${camera.stationId}`} · {camera.presetId}</strong><span>{formatDate(camera.observedAt)} · {formatCoordinates(camera)}</span></span>
           </button>
-        })}</div>
+        })}{filteredCameras.length === 0 && <div className="monitoring-filter-empty" role="status">{data?.snapshot.regionsLoading ? '区域信息同步中，请稍候。' : '这个区域暂时没有可用画面。'}</div>}</div>
         <div className="monitoring-pagination" aria-label="监控点分页"><span className="monitoring-pagination-count">第 {page} / {pageCount} 页</span><div className="monitoring-pagination-actions"><button type="button" onClick={() => goToPage(page - 1)} disabled={page <= 1} aria-label="上一页"><ChevronLeft size={16} /></button>{paginationItems.map((value, index) => <span key={value} className="monitoring-page-number-wrap">{index > 0 && value > paginationItems[index - 1] + 1 && <span className="monitoring-page-ellipsis" aria-hidden="true">…</span>}<button type="button" className={`monitoring-page-number ${value === page ? 'is-current' : ''}`} aria-current={value === page ? 'page' : undefined} onClick={() => goToPage(value)}>{value}</button></span>)}<label className="monitoring-page-jump"><span>跳转</span><input inputMode="numeric" pattern="[0-9]*" value={pageInput} aria-label="输入页码并按回车跳转" onChange={(event) => setPageInput(event.target.value.replace(/\D/g, ''))} onKeyDown={(event) => { if (event.key === 'Enter') goToPage(Number(pageInput) || 1) }} onBlur={() => setPageInput(String(page))} /><span>页</span></label><button type="button" onClick={() => goToPage(page + 1)} disabled={page >= pageCount} aria-label="下一页"><ChevronRight size={16} /></button></div></div>
       </section>
       <aside className="panel monitoring-detail-panel" aria-label="选中监控画面详情">
-        {selected ? <><div className="panel-header"><div><h2>画面详情</h2><span>{selected.stationName || `监控点 ${selected.stationId}`} · {selected.presetId}</span></div><span className={`monitoring-status ${streamState === 'connected' ? 'healthy' : 'warning'}`}><Wifi size={13} /> {streamLabel}</span></div><div className="monitoring-detail-image stream-stage" onWheel={handleWheel} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={() => { dragRef.current = null }} onPointerCancel={() => { dragRef.current = null }} onDoubleClick={() => setViewerOpen(true)} title="双击放大 · 滚轮缩放 · 拖动查看"><div className="stream-image-wrap" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>{activeImage ? <img src={activeImage} alt={`${selected.stationName || selected.stationId} 最新画面`} draggable={false} /> : <div className="monitoring-image-empty"><Camera size={28} />正在等待最新画面</div>}</div><span className="stream-hint"><Maximize2 size={13} /> 双击放大</span></div><div className="stream-controls"><button type="button" onClick={() => adjustZoom(zoom - .25)} disabled={zoom <= 1} aria-label="缩小画面"><Minus size={15} /></button><span>{zoom.toFixed(2)}×</span><button type="button" onClick={() => adjustZoom(zoom + .25)} disabled={zoom >= 4} aria-label="放大画面"><Plus size={15} /></button><button type="button" onClick={() => adjustZoom(1)} disabled={zoom === 1 && pan.x === 0 && pan.y === 0} aria-label="重置画面"><RotateCcw size={14} /></button><button type="button" className="stream-replay-button" onClick={generateReplay} disabled={replayState === 'loading'}><Film size={14} /> {replayState === 'loading' ? '生成中…' : '生成延迟回放'}</button><span className="stream-frame-time">{streamObservedAt ? `最新帧 ${formatDate(streamObservedAt)}` : `来源观测 ${formatDate(selected.observedAt)}`}</span></div>{replayState === 'ready' && replayURL && <a className="monitoring-replay-link" href={replayURL} target="_blank" rel="noreferrer"><Film size={14} /> 打开 MP4 延迟回放</a>}{replayState === 'error' && <p className="monitoring-replay-error" role="status">{replayError}。需要至少两张新快照，且服务端需启用 FFmpeg 回放。</p>}<dl className="monitoring-detail-facts"><div><dt>位置坐标</dt><dd>{formatCoordinates(selected)}</dd></div><div><dt>采集状态</dt><dd>{selected.collectionStatus || '未提供'}</dd></div></dl><a className="monitoring-map-link" href={`https://www.openstreetmap.org/?mlat=${selected.latitude}&mlon=${selected.longitude}#map=15/${selected.latitude}/${selected.longitude}`} target="_blank" rel="noreferrer"><MapPin size={15} /> 在地图中查看位置 <ExternalLink size={14} /></a></> : <div className="empty-state"><span><Camera size={22} /></span><strong>尚未选择画面</strong><p>从左侧选择一个监控点查看详情。</p></div>}
+        {selected ? <><div className="panel-header"><div><h2>画面详情</h2><span>{selected.stationName || `监控点 ${selected.stationId}`} · {selected.presetId}</span></div><span className={`monitoring-status ${streamState === 'connected' ? 'healthy' : 'warning'}`}><Wifi size={13} /> {streamLabel}</span></div><div className="monitoring-detail-image stream-stage" onWheel={handleWheel} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={() => { dragRef.current = null }} onPointerCancel={() => { dragRef.current = null }} onDoubleClick={openViewer} title="双击放大 · 滚轮缩放 · 拖动查看"><div className="stream-image-wrap" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>{activeImage ? <img src={activeImage} alt={`${selected.stationName || selected.stationId} 最新画面`} draggable={false} /> : <div className="monitoring-image-empty"><Camera size={28} />正在等待最新画面</div>}</div><button type="button" className="stream-hint" onClick={openViewer} aria-label="查看完整监控画面"><Maximize2 size={13} /> 查看全图</button></div><div className="stream-controls"><button type="button" onClick={() => adjustZoom(zoom - .25)} disabled={zoom <= 1} aria-label="缩小画面"><Minus size={15} /></button><span>{zoom.toFixed(2)}×</span><button type="button" onClick={() => adjustZoom(zoom + .25)} disabled={zoom >= 4} aria-label="放大画面"><Plus size={15} /></button><button type="button" onClick={() => adjustZoom(1)} disabled={zoom === 1 && pan.x === 0 && pan.y === 0} aria-label="重置画面"><RotateCcw size={14} /></button><button type="button" className="stream-replay-button" onClick={generateReplay} disabled={replayState === 'loading'}><Film size={14} /> {replayState === 'loading' ? '生成中…' : '生成延迟回放'}</button><span className="stream-frame-time">{streamObservedAt ? `最新帧 ${formatDate(streamObservedAt)}` : `来源观测 ${formatDate(selected.observedAt)}`}</span></div>{replayState === 'ready' && replayURL && <a className="monitoring-replay-link" href={replayURL} target="_blank" rel="noreferrer"><Film size={14} /> 打开 MP4 延迟回放</a>}{replayState === 'error' && <p className="monitoring-replay-error" role="status">{replayError}</p>}<dl className="monitoring-detail-facts"><div><dt>位置坐标</dt><dd>{formatCoordinates(selected)}</dd></div><div><dt>采集状态</dt><dd>{selected.collectionStatus || '未提供'}</dd></div></dl><a className="monitoring-map-link" href={`https://www.openstreetmap.org/?mlat=${selected.latitude}&mlon=${selected.longitude}#map=15/${selected.latitude}/${selected.longitude}`} target="_blank" rel="noreferrer"><MapPin size={15} /> 在地图中查看位置 <ExternalLink size={14} /></a></> : <div className="empty-state"><span><Camera size={22} /></span><strong>尚未选择画面</strong><p>从左侧选择一个监控点查看详情。</p></div>}
       </aside>
     </div> : <section className="panel monitoring-empty-panel"><div className="empty-state"><span><Camera size={24} /></span><strong>{loading ? '正在读取监控画面' : data && !data.status.enabled ? '监控源未启用' : data && !data.status.configured ? '监控源尚未配置' : error ? '监控画面读取失败' : '暂无可用画面'}</strong><p>{error ? '请检查来源健康状态，稍后重试。' : '当前没有可展示的摄像头元数据；这不会影响交通指标统计。'}</p></div></section>}
     <p className="monitoring-footnote"><Camera size={14} /> 画面来自公共摄像头元数据源，仅用于现场核验；平台不会从画面推断车辆数、速度或拥堵分数。WebSocket 只保留当前监控点的最新帧，新的图片会覆盖旧图片。</p>
-    {viewerOpen && selected && <div className="monitoring-viewer" role="dialog" aria-modal="true" aria-label="放大监控画面" onClick={() => setViewerOpen(false)}><div className="monitoring-viewer-toolbar" onClick={(event) => event.stopPropagation()}><strong>{selected.stationName || selected.stationId} · {selected.presetId}</strong><span>{streamLabel}</span><button type="button" onClick={() => setViewerOpen(false)} aria-label="关闭放大画面"><X size={18} /></button></div><div className="monitoring-viewer-stage stream-stage" onClick={(event) => event.stopPropagation()} onWheel={handleWheel} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={() => { dragRef.current = null }} onPointerCancel={() => { dragRef.current = null }} onDoubleClick={() => setViewerOpen(false)}><div className="stream-image-wrap" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>{activeImage ? <img src={activeImage} alt="放大监控画面" draggable={false} /> : <div className="monitoring-image-empty"><Camera size={32} />正在等待最新画面</div>}</div></div><div className="monitoring-viewer-controls" onClick={(event) => event.stopPropagation()}><button type="button" onClick={() => adjustZoom(zoom - .25)} disabled={zoom <= 1}><Minus size={16} /></button><span>{zoom.toFixed(2)}×</span><button type="button" onClick={() => adjustZoom(zoom + .25)} disabled={zoom >= 4}><Plus size={16} /></button><button type="button" onClick={() => adjustZoom(1)}><RotateCcw size={15} /> 重置</button><span>滚轮缩放 · 拖动查看 · Esc 关闭</span></div></div>}
+    {viewerOpen && selected && createPortal(<div ref={viewerRef} className="monitoring-viewer" role="dialog" aria-modal="true" aria-label="放大监控画面" onClick={() => setViewerOpen(false)}>
+      <div className="monitoring-viewer-toolbar" onClick={(event) => event.stopPropagation()}>
+        <strong title={`${selected.stationName || selected.stationId} · ${selected.presetId}`}>{selected.stationName || selected.stationId} · {selected.presetId}</strong>
+        <span>{streamLabel}</span>
+        <button type="button" onClick={() => setViewerOpen(false)} aria-label="关闭放大画面"><X size={18} /></button>
+      </div>
+      <div className="monitoring-viewer-stage stream-stage" onClick={(event) => event.stopPropagation()} onWheel={handleWheel} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={() => { dragRef.current = null }} onPointerCancel={() => { dragRef.current = null }} onDoubleClick={() => setViewerOpen(false)}>
+        <div className="stream-image-wrap" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
+          {activeImage ? <img src={activeImage} alt="放大监控画面" draggable={false} /> : <div className="monitoring-image-empty"><Camera size={32} />正在等待最新画面</div>}
+        </div>
+      </div>
+      <div className="monitoring-viewer-controls" onClick={(event) => event.stopPropagation()}>
+        <button type="button" onClick={() => adjustZoom(zoom - .25)} disabled={zoom <= 1} aria-label="缩小完整画面"><Minus size={16} /></button>
+        <span>{zoom.toFixed(2)}×</span>
+        <button type="button" onClick={() => adjustZoom(zoom + .25)} disabled={zoom >= 4} aria-label="放大完整画面"><Plus size={16} /></button>
+        <button type="button" onClick={() => adjustZoom(1)} className="monitoring-fit-button"><RotateCcw size={15} /> 显示全图</button>
+        <span className="monitoring-viewer-help">滚轮缩放 · 拖动查看 · Esc 关闭</span>
+      </div>
+    </div>, document.body)}
   </div>
 }

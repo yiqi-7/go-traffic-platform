@@ -46,8 +46,9 @@ type replayFrame struct {
 // WeathercamReplay keeps a bounded history for each selected station and
 // preset. It never polls every camera or retains an unbounded memory queue.
 type WeathercamReplay struct {
-	cfg WeathercamReplayConfig
-	mu  sync.Mutex
+	cfg      WeathercamReplayConfig
+	mu       sync.Mutex
+	encoding chan struct{}
 }
 
 func NewWeathercamReplay(cfg WeathercamReplayConfig) (*WeathercamReplay, error) {
@@ -72,7 +73,7 @@ func NewWeathercamReplay(cfg WeathercamReplayConfig) (*WeathercamReplay, error) 
 	if err := os.MkdirAll(cfg.Dir, 0o750); err != nil {
 		return nil, fmt.Errorf("create weathercam replay directory: %w", err)
 	}
-	return &WeathercamReplay{cfg: cfg}, nil
+	return &WeathercamReplay{cfg: cfg, encoding: make(chan struct{}, 1)}, nil
 }
 
 func (r *WeathercamReplay) Config() WeathercamReplayConfig {
@@ -138,7 +139,7 @@ func (r *WeathercamReplay) Record(stationID, presetID string, frame []byte, obse
 	return nil
 }
 
-func (r *WeathercamReplay) pruneLocked(_ string, frames []replayFrame) {
+func (r *WeathercamReplay) pruneLocked(_ string, frames []replayFrame) []replayFrame {
 	cutoff := time.Now().UTC().Add(-r.cfg.Retention)
 	keep := make([]replayFrame, 0, len(frames))
 	for _, frame := range frames {
@@ -152,7 +153,9 @@ func (r *WeathercamReplay) pruneLocked(_ string, frames []replayFrame) {
 		for _, frame := range keep[:excess] {
 			_ = os.Remove(frame.Path)
 		}
+		keep = keep[excess:]
 	}
+	return keep
 }
 
 // Frames returns cached frames in chronological order for diagnostics.
@@ -171,6 +174,7 @@ func (r *WeathercamReplay) Frames(stationID, presetID string) ([]time.Time, erro
 	if err != nil {
 		return nil, err
 	}
+	frames = r.pruneLocked(dir, frames)
 	out := make([]time.Time, len(frames))
 	for i, frame := range frames {
 		out[i] = frame.ObservedAt
@@ -186,26 +190,24 @@ func (r *WeathercamReplay) BuildMP4(ctx context.Context, stationID, presetID str
 	if r == nil {
 		return "", 0, errors.New("weathercam replay is disabled")
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	stationPart, presetPart := safeReplayPart(stationID), safeReplayPart(presetID)
-	if stationPart == "" || presetPart == "" {
-		return "", 0, errors.New("weathercam replay station and preset are required")
+	// Only one encoder runs at a time; waiting requests can cancel and recording
+	// never waits for FFmpeg or its CPU-intensive work.
+	select {
+	case r.encoding <- struct{}{}:
+		defer func() { <-r.encoding }()
+	case <-ctx.Done():
+		return "", 0, ctx.Err()
 	}
-	dir := filepath.Join(r.cfg.Dir, stationPart, presetPart)
-	frames, err := listReplayFrames(dir)
+	staging, frames, err := r.snapshotForEncoding(ctx, stationID, presetID)
 	if err != nil {
-		return "", 0, err
+		return "", len(frames), err
 	}
-	if len(frames) < 2 {
-		return "", len(frames), errors.New("at least two snapshots are required for delayed playback")
-	}
-	manifest, err := os.CreateTemp(r.cfg.Dir, "weathercam-replay-*.txt")
+	defer os.RemoveAll(staging)
+	manifest, err := os.CreateTemp(staging, "weathercam-replay-*.txt")
 	if err != nil {
 		return "", 0, fmt.Errorf("create weathercam replay manifest: %w", err)
 	}
 	manifestName := manifest.Name()
-	defer os.Remove(manifestName)
 	writer := bufio.NewWriter(manifest)
 	speed := r.cfg.PlaybackSpeed
 	if speed <= 0 {
@@ -216,18 +218,21 @@ func (r *WeathercamReplay) BuildMP4(ctx context.Context, stationID, presetID str
 			_ = manifest.Close()
 			return "", 0, fmt.Errorf("write weathercam replay manifest: %w", err)
 		}
+		// The final snapshot needs a real hold before the repeated trailer entry;
+		// otherwise fps=2 can drop it entirely from a two-image replay.
+		duration := 1.0
 		if i+1 < len(frames) {
-			duration := frames[i+1].ObservedAt.Sub(frame.ObservedAt).Seconds() / speed
-			if duration < 0.2 {
-				duration = 0.2
+			duration = frames[i+1].ObservedAt.Sub(frame.ObservedAt).Seconds() / speed
+			if duration < 0.5 {
+				duration = 0.5
 			}
 			if duration > 30 {
 				duration = 30
 			}
-			if _, err := fmt.Fprintf(writer, "duration %.3f\n", duration); err != nil {
-				_ = manifest.Close()
-				return "", 0, fmt.Errorf("write weathercam replay duration: %w", err)
-			}
+		}
+		if _, err := fmt.Fprintf(writer, "duration %.3f\n", duration); err != nil {
+			_ = manifest.Close()
+			return "", 0, fmt.Errorf("write weathercam replay duration: %w", err)
 		}
 	}
 	if _, err := fmt.Fprintf(writer, "file '%s'\n", strings.ReplaceAll(filepath.ToSlash(frames[len(frames)-1].Path), "'", "'\\''")); err != nil {
@@ -250,7 +255,7 @@ func (r *WeathercamReplay) BuildMP4(ctx context.Context, stationID, presetID str
 		_ = os.Remove(outputName)
 		return "", 0, fmt.Errorf("close weathercam replay output: %w", err)
 	}
-	cmd := exec.CommandContext(ctx, r.cfg.FFmpegPath, "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", manifestName, "-vf", "fps=2,format=yuv420p", "-movflags", "+faststart", "-c:v", "libx264", outputName)
+	cmd := exec.CommandContext(ctx, r.cfg.FFmpegPath, "-hide_banner", "-loglevel", "error", "-y", "-threads", "2", "-filter_threads", "1", "-f", "concat", "-safe", "0", "-i", manifestName, "-vf", "fps=2,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-movflags", "+faststart", "-c:v", "libx264", "-preset", "veryfast", "-threads", "2", outputName)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		_ = os.Remove(outputName)
 		detail := strings.TrimSpace(string(output))
@@ -260,6 +265,55 @@ func (r *WeathercamReplay) BuildMP4(ctx context.Context, stationID, presetID str
 		return "", 0, fmt.Errorf("ffmpeg replay encoding failed: %s", detail)
 	}
 	return outputName, len(frames), nil
+}
+
+// Freeze the chosen files while holding the short cache lock. New recordings
+// may prune the original cache during encoding without invalidating this copy.
+func (r *WeathercamReplay) snapshotForEncoding(ctx context.Context, stationID, presetID string) (staging string, frames []replayFrame, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	stationPart, presetPart := safeReplayPart(stationID), safeReplayPart(presetID)
+	if stationPart == "" || presetPart == "" {
+		return "", nil, errors.New("weathercam replay station and preset are required")
+	}
+	dir := filepath.Join(r.cfg.Dir, stationPart, presetPart)
+	frames, err = listReplayFrames(dir)
+	if err != nil {
+		return "", nil, err
+	}
+	frames = r.pruneLocked(dir, frames)
+	if len(frames) < 2 {
+		return "", frames, errors.New("至少需要两张不同时间的快照，请保持当前画面打开，等待上游更新后再生成")
+	}
+	staging, err = os.MkdirTemp(r.cfg.Dir, ".encode-*")
+	if err != nil {
+		return "", nil, fmt.Errorf("create weathercam replay snapshot: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(staging)
+		}
+	}()
+	for i, frame := range frames {
+		if err = ctx.Err(); err != nil {
+			return staging, nil, err
+		}
+		destination := filepath.Join(staging, filepath.Base(frame.Path))
+		// Frames are immutable after publishing. A hard link avoids copying up
+		// to 60 JPEGs; filesystems without hard links use a bounded byte copy.
+		if err = os.Link(frame.Path, destination); err != nil {
+			var body []byte
+			body, err = os.ReadFile(frame.Path)
+			if err != nil {
+				return staging, nil, fmt.Errorf("read weathercam replay snapshot: %w", err)
+			}
+			if err = os.WriteFile(destination, body, 0o600); err != nil {
+				return staging, nil, fmt.Errorf("copy weathercam replay snapshot: %w", err)
+			}
+		}
+		frames[i].Path = destination
+	}
+	return staging, frames, nil
 }
 
 func listReplayFrames(dir string) ([]replayFrame, error) {

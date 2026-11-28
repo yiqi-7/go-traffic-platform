@@ -60,6 +60,9 @@ type WeathercamObservation struct {
 	Longitude       float64   `json:"longitude"`
 	ObservedAt      time.Time `json:"observedAt"`
 	CollectionState string    `json:"collectionStatus"`
+	Region          string    `json:"region,omitempty"`
+	RegionCode      int       `json:"regionCode,omitempty"`
+	Municipality    string    `json:"municipality,omitempty"`
 }
 
 type WeathercamSnapshot struct {
@@ -67,14 +70,22 @@ type WeathercamSnapshot struct {
 	ObservedAt      *time.Time              `json:"observedAt,omitempty"`
 	DataUpdatedTime *time.Time              `json:"dataUpdatedTime,omitempty"`
 	Cameras         []WeathercamObservation `json:"cameras"`
+	RegionsLoading  bool                    `json:"regionsLoading,omitempty"`
+}
+
+type weathercamRegion struct {
+	name, municipality, metadataVersion string
+	code                                int
 }
 
 type WeathercamClient struct {
-	cfg        WeathercamConfig
-	httpClient *http.Client
-	mu         sync.RWMutex
-	status     Status
-	snapshot   WeathercamSnapshot
+	cfg               WeathercamConfig
+	httpClient        *http.Client
+	mu                sync.RWMutex
+	status            Status
+	snapshot          WeathercamSnapshot
+	regions           map[string]weathercamRegion
+	regionsRefreshing bool
 }
 
 func NewDigitrafficWeathercamClient(cfg WeathercamConfig) (*WeathercamClient, error) {
@@ -200,13 +211,115 @@ func (c *WeathercamClient) Sync(ctx context.Context) (WeathercamSnapshot, error)
 	}
 	now := time.Now().UTC()
 	c.mu.Lock()
+	for index := range snapshot.Cameras {
+		if region, ok := c.regions[snapshot.Cameras[index].StationID]; ok {
+			applyWeathercamRegion(&snapshot.Cameras[index], region)
+		}
+	}
+	snapshot.RegionsLoading = c.regionsRefreshing
 	c.status.Healthy = true
 	c.status.LastError = ""
 	c.status.LastSuccessAt = &now
 	c.status.RecordsObserved = len(snapshot.Cameras)
 	c.snapshot = snapshot
 	c.mu.Unlock()
+	c.refreshRegions(stations)
 	return snapshot, nil
+}
+
+// The bulk stations endpoint omits province and municipality. Enrich from the
+// official station-detail endpoint in a bounded background worker pool so the
+// first camera images never wait on hundreds of metadata requests. Successful
+// results are reused until the station's metadata version changes.
+func (c *WeathercamClient) refreshRegions(stations []weathercamFeature) {
+	c.mu.Lock()
+	if c.regionsRefreshing {
+		c.mu.Unlock()
+		return
+	}
+	if c.regions == nil {
+		c.regions = make(map[string]weathercamRegion)
+	}
+	var pending []weathercamFeature
+	for _, station := range stations {
+		id := station.ID
+		if id == "" {
+			id = station.Properties.ID
+		}
+		if id == "" || !strings.EqualFold(station.Properties.CollectionState, "GATHERING") {
+			continue
+		}
+		station.ID = id
+		if previous, ok := c.regions[id]; !ok || previous.metadataVersion != station.Properties.DataUpdatedTime {
+			pending = append(pending, station)
+		}
+	}
+	if len(pending) == 0 {
+		c.mu.Unlock()
+		return
+	}
+	c.regionsRefreshing = true
+	c.snapshot.RegionsLoading = true
+	c.mu.Unlock()
+	go func() {
+		jobs := make(chan weathercamFeature, len(pending))
+		for _, station := range pending {
+			jobs <- station
+		}
+		close(jobs)
+		var workers sync.WaitGroup
+		for worker := 0; worker < 6; worker++ {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				for station := range jobs {
+					endpoint, err := url.Parse(c.cfg.StationsURL)
+					if err != nil {
+						continue
+					}
+					endpoint.Path = strings.TrimRight(endpoint.Path, "/") + "/" + station.ID
+					endpoint.RawQuery = ""
+					ctx, cancel := context.WithTimeout(context.Background(), c.cfg.Timeout)
+					body, err := c.get(ctx, endpoint.String())
+					cancel()
+					if err != nil {
+						continue
+					}
+					var detail weathercamFeature
+					if json.Unmarshal(body, &detail) != nil {
+						continue
+					}
+					id := detail.ID
+					if id == "" {
+						id = detail.Properties.ID
+					}
+					if id != station.ID {
+						continue
+					}
+					region := weathercamRegion{name: strings.TrimSpace(detail.Properties.Province), code: detail.Properties.ProvinceCode, municipality: strings.TrimSpace(detail.Properties.Municipality), metadataVersion: station.Properties.DataUpdatedTime}
+					c.mu.Lock()
+					c.regions[id] = region
+					for index := range c.snapshot.Cameras {
+						if c.snapshot.Cameras[index].StationID == id {
+							applyWeathercamRegion(&c.snapshot.Cameras[index], region)
+						}
+					}
+					c.mu.Unlock()
+				}
+			}()
+		}
+		workers.Wait()
+		c.mu.Lock()
+		c.regionsRefreshing = false
+		c.snapshot.RegionsLoading = false
+		c.mu.Unlock()
+	}()
+}
+
+func applyWeathercamRegion(camera *WeathercamObservation, region weathercamRegion) {
+	camera.Region = region.name
+	camera.RegionCode = region.code
+	camera.Municipality = region.municipality
 }
 
 func (c *WeathercamClient) fail(err error) (WeathercamSnapshot, error) {
@@ -226,6 +339,10 @@ type weathercamFeature struct {
 		ID              string `json:"id"`
 		Name            string `json:"name"`
 		CollectionState string `json:"collectionStatus"`
+		DataUpdatedTime string `json:"dataUpdatedTime"`
+		Province        string `json:"province"`
+		ProvinceCode    int    `json:"provinceCode"`
+		Municipality    string `json:"municipality"`
 		Presets         []struct {
 			ID           string `json:"id"`
 			InCollection bool   `json:"inCollection"`
@@ -302,6 +419,7 @@ func (c *WeathercamClient) get(ctx context.Context, endpoint string) ([]byte, er
 func buildWeathercamSnapshot(cfg WeathercamConfig, stations []weathercamFeature, data weathercamDataResponse) WeathercamSnapshot {
 	type stationMeta struct {
 		name, status string
+		region       weathercamRegion
 		lat, lon     float64
 		presets      map[string]bool
 	}
@@ -313,7 +431,7 @@ func buildWeathercamSnapshot(cfg WeathercamConfig, stations []weathercamFeature,
 		if len(station.Geometry.Coordinates) < 2 {
 			continue
 		}
-		meta := stationMeta{name: station.Properties.Name, status: station.Properties.CollectionState, lat: station.Geometry.Coordinates[1], lon: station.Geometry.Coordinates[0], presets: map[string]bool{}}
+		meta := stationMeta{name: station.Properties.Name, status: station.Properties.CollectionState, region: weathercamRegion{name: strings.TrimSpace(station.Properties.Province), code: station.Properties.ProvinceCode, municipality: strings.TrimSpace(station.Properties.Municipality)}, lat: station.Geometry.Coordinates[1], lon: station.Geometry.Coordinates[0], presets: map[string]bool{}}
 		for _, preset := range station.Properties.Presets {
 			if preset.InCollection {
 				meta.presets[preset.ID] = true
@@ -342,6 +460,7 @@ func buildWeathercamSnapshot(cfg WeathercamConfig, stations []weathercamFeature,
 			}
 			base := strings.TrimRight(cfg.ImageBaseURL, "/") + "/" + url.PathEscape(preset.ID) + ".jpg"
 			item := WeathercamObservation{StationID: station.ID, StationName: meta.name, PresetID: preset.ID, ImageURL: base, ThumbnailURL: base + "?thumbnail=true", Latitude: meta.lat, Longitude: meta.lon, ObservedAt: observed.UTC(), CollectionState: meta.status}
+			applyWeathercamRegion(&item, meta.region)
 			out.Cameras = append(out.Cameras, item)
 			if item.ObservedAt.After(newest) {
 				newest = item.ObservedAt
