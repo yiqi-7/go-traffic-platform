@@ -10,7 +10,6 @@ import type { DigitrafficEvent, DigitrafficStation, DigitrafficTraffic } from '.
 import './DataSourcesPage.css'
 
 echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
-const officialURL = 'https://www.digitraffic.fi/en/road-traffic/'
 const dateFormat = (value?: string) => value ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '暂无记录'
 const timeFormat = (value: string) => new Date(value).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false })
 const directionName = (item: DigitrafficEvent, station?: DigitrafficStation) => (item.direction === 1 ? station?.direction1 : station?.direction2) || `方向 ${item.direction}`
@@ -49,7 +48,7 @@ export function DataSourcesPage({ refreshKey }: { refreshKey: number }) {
       {(stale || data?.status.lastError) && <div className="error-strip" role="status"><AlertTriangle size={16} />{stale ? `观测已超过 10 分钟，${data?.status.lastError ? '上游数据暂未更新。' : ''}以下保留最近一次成功获取的结果，请勿作为当前路况。` : `上游数据暂未更新：${data?.status.lastError}${items.length > 0 ? '。以下为最近一次成功获取的观测。' : ''}`}</div>}
       <div className="source-chart-heading"><h3>各方向最新观测</h3><div className="segmented-control" role="group" aria-label="选择原始观测指标"><button type="button" className={metric === 'flow' ? 'selected' : ''} aria-pressed={metric === 'flow'} onClick={() => setMetric('flow')}>流率 · 辆 / 小时</button><button type="button" className={metric === 'speed' ? 'selected' : ''} aria-pressed={metric === 'speed'} onClick={() => setMetric('speed')}>速度 · km/h</button></div></div>
       {items.length > 0 ? <div className="source-chart" role="img" aria-label={`${items.length} 个监测方向的${metric === 'flow' ? '原始流率' : '平均速度'}条形图，精确数值可展开方向观测明细查看`}><ReactEChartsCore echarts={echarts} option={option} style={{ height: 250, width: '100%' }} notMerge /></div> : <div className="empty-state"><span><Database size={22} /></span><strong>{loading ? '正在读取观测' : '尚未取得完整观测'}</strong><p>获取成功后显示各方向的流率与速度。</p></div>}
-      <div className="source-attribution"><span>数据：Fintraffic / digitraffic.fi · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></span><a href={officialURL} target="_blank" rel="noreferrer">查看官方数据说明 <ArrowUpRight size={15} /></a></div>
+      <div className="source-attribution"><span>数据：Fintraffic / digitraffic.fi · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></span></div>
     </section>
     <details className="source-disclosure source-observations">
       <summary><span>方向观测明细</span><ChevronDown size={18} aria-hidden="true" /></summary>

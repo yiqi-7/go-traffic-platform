@@ -260,7 +260,7 @@ function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStat
   return <>
     <PageIntro title="运行总览" />
     {error && <ErrorStrip message={error} />}
-    <div className="overview-source"><Database size={15} /><span>{isDigitraffic ? '芬兰 · 拉平耶尔维官方数据' : dataStatus?.demoEnabled ? '演示数据' : hasIngestedEventSource(dataStatus) ? '已导入交通事件' : '等待交通数据接入'}</span><NavLink to="/sources">查看数据口径 <ArrowUpRight size={14} /></NavLink></div>
+    <div className="overview-source"><Database size={15} /><span>{isDigitraffic ? '芬兰 · 拉平耶尔维官方数据' : dataStatus?.demoEnabled ? '演示数据' : hasIngestedEventSource(dataStatus) ? '已导入交通事件' : '等待交通数据接入'}</span></div>
     {staleSource && <div className="error-strip" role="status"><AlertTriangle size={16} />最新官方观测已超过 10 分钟。以下保留最近收到的结果，不能作为当前路况。</div>}
     {emptyRealMode && <div className="empty-data-banner"><CloudUpload size={18} /><div><strong>真实数据尚未接入</strong><span>当前指标为空，不会把演示数据当作实时路况。</span></div><NavLink to="/imports">导入 CSV <ArrowUpRight size={14} /></NavLink></div>}
     <section className="hero-stage hero-stage-glass" aria-busy={loading || undefined}>
