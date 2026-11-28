@@ -127,6 +127,23 @@ curl.exe -fsS https://key123456.online/api/admin/data-status
 
 ## 当前部署状态
 
+### 2026-11-28 监控画面云端恢复
+
+- 公网地址：`https://key123456.online/monitoring`。北京时间 13:58 完成浏览器验收。
+- 原因：云端仍为旧后端，`/api/traffic/weathercams` 返回 404；systemd 未启用摄像头源，Nginx 缺少 WebSocket 升级转发及远程图片、`blob:` 图片许可。仅更新前端不能完成这类发布。
+- 已部署当前仓库的 Linux 后端，SHA256：`3d7ea034364b89304f01978c765496029f782ddf0b5896204a3bb6b30d7997e2`。
+- 摄像头启用配置：将 `deploy/go-traffic-platform-monitoring.conf` 安装到 `/etc/systemd/system/go-traffic-platform.service.d/monitoring.conf`。保留原有正式交通源和数据库配置。元数据每 5 分钟同步，选中画面的快照流每 30 秒检查。
+- 当前服务器的实际 Nginx 站点文件是 `/etc/nginx/sites-available/traffic-platform`（启用链接名也是 `traffic-platform`），不要误写到未启用的 `key123456.online.conf`。安装本仓库更新后的 Nginx 模板，检查通过后 reload。
+- 发布前在隔离端口验证了官方摄像头源；备份程序、站点配置、服务配置及 SQLite 一致性副本到 `/var/backups/traffic-platform/monitoring-20261128-135607`。
+- 公网摄像头接口返回 200、healthy=true，验收时共 810 个站点、2,271 个拍摄角度。数字会随上游有效观测变化。
+- 公网浏览器验证：列表缩略图加载；WSS 收到 JPEG，详情图以 `blob:` URL 正常解码；下一帧替换当前图片；每页数量、下一页、输入页码跳转、双击放大、缩放、重置和 Esc 关闭正常。手机宽度 390px 无横向溢出，无脚本错误或 CSP 拦截。
+- `go-traffic-platform`、`nginx`、`sub2api` 均 active；Sub2API 进程保持原 PID。原有交通数据保留。
+- 回放继续遵循已有默认配置（未启用）；本次验证的是最新图片快照传输，不代表连续视频或已生成 MP4。
+
+后续发布须同时验收 `/dashboard` 与 `/monitoring`，不能只核对首页资源。尤其要确认详情图 `src` 为 `blob:` 且 `naturalWidth > 0`，仅有 WebSocket 101 或“已连接”文案不能证明画面正常。
+
+上游探测使用 `curl --compressed`：Digitraffic 元数据要求 `Accept-Encoding: gzip`，不带该头可能返回 406。Go 默认 HTTP 客户端自动请求并解压 gzip，无需手动覆盖压缩头。
+
 ### 2026-11-27 Lapinjärvi 官方数据源发布
 
 | 项目 | 实际结果 |
