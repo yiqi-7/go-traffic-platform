@@ -591,6 +591,9 @@ tbody tr:hover, tbody tr.is-selected { background: rgba(127,244,226,.055); }
 .upload-zone strong { color: var(--text-strong); font-size: 15px; }
 .upload-zone span { margin-top: 8px; color: var(--text-muted); font-size: 13px; }
 .upload-zone small { margin-top: 16px; color: var(--text-subtle); font-size: 11px; }
+.upload-fields { margin: 10px 0 18px; color: var(--foil-secondary); font-size: 12px; }
+.upload-fields summary { cursor: pointer; }
+.upload-fields small { margin-top: 7px; }
 .job-id, .window-chip { font-family: var(--font-number); font-size: 11px; }
 .window-chip { padding: 5px 9px; border-radius: 999px; font-size: 11px; }
 .job-status { padding: 5px 9px; border-radius: 999px; font-size: 11px; }

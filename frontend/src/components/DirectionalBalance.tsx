@@ -31,8 +31,8 @@ export function DirectionalBalance({ refreshKey, source }: { refreshKey: number;
   const future = rows.some((row) => row.windowEnd !== undefined && row.windowEnd > now + 60_000)
   const unavailable = failed || Boolean(data?.status.lastError) || Boolean(data && !data.status.healthy)
   const commonWindow = rows.length > 0 && rows[0].windowStart !== undefined && rows.every((row) => row.windowStart === rows[0].windowStart && row.windowEnd === rows[0].windowEnd)
-  const emptyMessage = source === null ? '正在确认数据来源' : !supported ? '当前来源未提供双向观测' : failed ? '占比读取失败，请使用顶部刷新重试' : data && !data.status.enabled ? '双向观测来源未启用' : data && !data.status.configured ? '双向观测来源未配置' : unavailable ? '双向观测获取异常，请使用顶部刷新重试' : loading ? '正在读取双向观测' : '等待双向观测'
-  const statusMessage = future ? '部分观测时间异常' : expired ? '最近记录已过期' : unavailable ? '更新失败，保留最近记录' : ''
+  const emptyMessage = failed || unavailable ? '双向观测暂时不可用，请刷新重试' : !supported ? '暂无双向观测' : loading || source === null ? '正在读取双向观测' : data && (!data.status.enabled || !data.status.configured) ? '暂无双向观测' : '暂无双向观测'
+  const statusMessage = future ? '观测时间异常' : expired ? '观测已过期' : unavailable ? '更新失败，保留最近记录' : ''
 
   return <section className="direction-balance" aria-labelledby="direction-balance-title" aria-busy={loading || undefined}>
     <h2 id="direction-balance-title">双向车流分布</h2>
@@ -56,7 +56,7 @@ export function DirectionalBalance({ refreshKey, source }: { refreshKey: number;
       </ul>
       <footer className="direction-balance-footer">
         {statusMessage && <span className="direction-balance-warning" role="status">{statusMessage}</span>}
-        <span>{commonWindow ? `${windowLabel(rows[0].windowStart!, rows[0].windowEnd!)} · 北京时间` : '各监测点独立计算 · 北京时间'}</span>
+        <span>{commonWindow ? `${windowLabel(rows[0].windowStart!, rows[0].windowEnd!)} · 北京时间` : '北京时间'}</span>
       </footer>
     </>}
   </section>
