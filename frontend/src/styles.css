@@ -832,7 +832,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .last-sync { color: var(--foil-secondary); font-family: var(--foil-mono); font-size: 11px; }
 .icon-button, .mobile-menu { color: var(--foil-secondary); border-radius: 12px; }
 .icon-button:hover, .mobile-menu:hover { color: var(--foil-text); border-color: var(--foil-line); background: var(--foil-panel); }
-.page-wrap { max-width: 1280px; padding: 44px 46px 78px; }
+.page-wrap { max-width: none; padding: 32px clamp(24px, 3vw, 56px) 64px; }
 h1 { color: var(--foil-silver-light); font-weight: 800; letter-spacing: -.035em; }
 .page-intro p { color: var(--foil-secondary); }
 .ghost-button {
@@ -1148,7 +1148,7 @@ th {
 .intersection-label { display: grid; gap: 6px; text-align: left; }
 .mobile-intersection-label { margin: 14px 0; line-height: 1.5; }
 .mobile-intersection-label span { color: #bdbcc7; font-size: 13px; }
-.rank-summary { background: transparent; gap: 0; }
+.rank-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); background: transparent; gap: 0; }
 .rank-summary > div { padding: 12px 18px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .rank-summary > div:first-child { padding-left: 0; }
 .rank-summary strong { font-size: 26px; }
@@ -1208,7 +1208,7 @@ th {
   .metric-note { font-size: 12px; }
   .trend-insights { gap: 16px; }
   .insight-card strong { font-size: 23px; overflow-wrap: anywhere; }
-  .rank-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .rank-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 24px; }
   .rank-summary > div { padding: 0; }
   .trend-toolbar { align-items: stretch; }
   .trend-toolbar .chart-note { align-self: flex-start; }
