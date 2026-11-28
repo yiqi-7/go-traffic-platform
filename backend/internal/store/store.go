@@ -643,7 +643,7 @@ func buildAggregates(events []model.Event, windowSize time.Duration) map[string]
 			if b.vehicles > 0 {
 				avgSpeed = b.speedSum / float64(b.vehicles)
 			}
-			points = append(points, model.AggregatePoint{WindowStart: window, TotalVehicles: b.vehicles, AvgSpeed: round(avgSpeed, 1), CongestionIndex: congestionIndex(b.vehicles, avgSpeed)})
+			points = append(points, model.AggregatePoint{WindowStart: window, TotalVehicles: b.vehicles, AvgSpeed: round(avgSpeed, 1), CongestionIndex: congestionIndexObserved(avgSpeed, b.vehicles > 0)})
 		}
 		sort.Slice(points, func(i, j int) bool { return points[i].WindowStart.Before(points[j].WindowStart) })
 		aggregates[intersectionID] = points
@@ -796,7 +796,7 @@ func (s *Store) TrendFiltered(query model.TrendQuery) model.TrendResponse {
 		} else if step >= 6*time.Hour {
 			labelFormat = "01-02 15:04"
 		}
-		points = append(points, model.TrendPoint{HasData: hasData, Label: pointTime.In(time.Local).Format(labelFormat), Timestamp: pointTime.Format(time.RFC3339), TotalVehicles: vehicles, AvgSpeed: round(avgSpeed, 1), CongestionIndex: congestionIndex(vehicles, avgSpeed)})
+		points = append(points, model.TrendPoint{HasData: hasData, Label: pointTime.In(time.Local).Format(labelFormat), Timestamp: pointTime.Format(time.RFC3339), TotalVehicles: vehicles, AvgSpeed: round(avgSpeed, 1), CongestionIndex: congestionIndexObserved(avgSpeed, vehicles > 0)})
 	}
 	delta := 0.0
 	measured := make([]model.TrendPoint, 0, len(points))
@@ -868,7 +868,7 @@ func (s *Store) rangeSummariesLocked(startTime, endTime *time.Time) []model.Inte
 		if speedWeight > 0 {
 			avgSpeed = speedWeighted / speedWeight
 		}
-		index := congestionIndex(vehicles, avgSpeed)
+		index := congestionIndexObserved(avgSpeed, vehicles > 0)
 		status := "stable"
 		if index >= 65 {
 			status = "critical"
@@ -1451,16 +1451,29 @@ func trendValue(point model.TrendPoint, metric string) float64 {
 	}
 }
 
-func congestionIndex(vehicles int, avgSpeed float64) float64 {
-	if vehicles <= 0 {
+func congestionIndex(avgSpeed float64) float64 {
+	return congestionIndexObserved(avgSpeed, avgSpeed > 0)
+}
+
+func congestionIndexObserved(avgSpeed float64, observed bool) float64 {
+	if !observed || avgSpeed < 0 {
 		return 0
 	}
-	value := 100 - avgSpeed*2.2 + float64(vehicles)*0.09
-	if value < 4 {
-		return 4
+	// The current event contract has no road capacity or speed-limit field.
+	// Volume therefore cannot be a comparable congestion input: summing it
+	// over a longer trend bucket would inflate the score even when speed is
+	// unchanged. Keep volume as its own metric and normalize speed against a
+	// configurable free-flow reference.
+	baseline := 100.0
+	if configured, err := strconv.ParseFloat(strings.TrimSpace(os.Getenv("TRAFFIC_FREE_FLOW_SPEED_KMH")), 64); err == nil && configured > 0 {
+		baseline = configured
 	}
-	if value > 99 {
-		return 99
+	value := (baseline - avgSpeed) / baseline * 100
+	if value < 0 {
+		return 0
+	}
+	if value > 100 {
+		return 100
 	}
 	return round(value, 1)
 }

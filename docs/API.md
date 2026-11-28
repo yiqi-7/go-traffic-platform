@@ -134,7 +134,7 @@ intersection_id,event_time,vehicle_count,avg_speed,source
 
 ### `GET /api/dashboard/overview`
 
-返回总车流、平均速度、拥堵指数、活动告警数、热点路口、更新时间和数据新鲜度。
+返回总车流、平均速度、平台速度拥堵分数、活动告警数、热点路口、更新时间和数据新鲜度。拥堵分数按自由流参考速度归一化，取值 0–100，数值越大表示速度下降越明显；它不是上游官方拥堵指数。
 
 ### `GET /api/dashboard/trend`
 
