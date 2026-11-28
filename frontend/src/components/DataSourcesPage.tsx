@@ -14,7 +14,7 @@ const dateFormat = (value?: string) => value ? new Date(value).toLocaleString('z
 const timeFormat = (value: string) => new Date(value).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false })
 const directionName = (item: DigitrafficEvent, station?: DigitrafficStation) => (item.direction === 1 ? station?.direction1 : station?.direction2) || `方向 ${item.direction}`
 
-export function DataSourcesPage({ refreshKey }: { refreshKey: number }) {
+export function DataSourcesPage({ refreshKey, region = '' }: { refreshKey: number; region?: string }) {
   const [data, setData] = useState<DigitrafficTraffic | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -31,8 +31,9 @@ export function DataSourcesPage({ refreshKey }: { refreshKey: number }) {
     void load()
     return () => { active = false }
   }, [refreshKey])
-  const stations = data?.snapshot.stations ?? []
-  const items = useMemo(() => [...(data?.snapshot.events ?? [])].sort((a, b) => a.stationId - b.stationId || a.direction - b.direction), [data])
+  const stations = useMemo(() => (data?.snapshot.stations ?? []).filter((station) => !region || station.municipality?.trim().toLocaleLowerCase() === region.trim().toLocaleLowerCase()), [data, region])
+  const stationIds = useMemo(() => new Set(stations.map((station) => station.id)), [stations])
+  const items = useMemo(() => [...(data?.snapshot.events ?? [])].filter((item) => !region || stationIds.has(item.stationId)).sort((a, b) => a.stationId - b.stationId || a.direction - b.direction), [data, region, stationIds])
   const stale = items.some((item) => now - new Date(item.windowEnd).getTime() > 10 * 60000)
   const option = useMemo(() => ({ animation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, grid: { left: 12, right: 52, top: 8, bottom: 22, containLabel: true }, tooltip: { trigger: 'axis', backgroundColor: '#222128', borderColor: '#696873', textStyle: { color: '#f3f2f7' }, valueFormatter: (value: number) => `${value} ${metric === 'flow' ? '辆 / 小时' : 'km/h'}` }, xAxis: { type: 'value', axisLabel: { color: '#c4c3cd', fontSize: 12 }, splitLine: { lineStyle: { color: '#33313d', type: 'dashed' } } }, yAxis: { type: 'category', inverse: true, data: items.map((item) => `${item.stationId} · ${directionName(item, stations.find((station) => station.id === item.stationId))}`), axisLabel: { color: '#d9d7e2', fontSize: 12, width: 112, overflow: 'truncate' }, axisLine: { show: false }, axisTick: { show: false } }, series: [{ type: 'bar', barMaxWidth: 24, data: items.map((item) => metric === 'flow' ? item.flowRateKplH : item.event.avgSpeed), itemStyle: { color: '#d6d3e2', borderRadius: [0, 3, 3, 0] }, label: { show: true, position: 'right', color: '#eeecf5', fontSize: 12 } }] }), [items, metric, stations])
   const statusLabel = error ? '获取异常' : !data ? loading ? '读取中' : '等待获取' : !data.status.enabled ? '未启用' : !data.status.configured ? '未配置' : stale ? '数据已过期' : data.status.lastError ? '获取异常' : data.status.healthy && items.length ? '已接入' : '等待获取'
@@ -40,7 +41,7 @@ export function DataSourcesPage({ refreshKey }: { refreshKey: number }) {
     <div className="page-intro source-page-intro"><h1 tabIndex={-1}>数据来源</h1></div>
     {error && <div className="error-strip" role="alert"><AlertTriangle size={16} />{error}。请使用页面顶部的刷新按钮重试。</div>}
     <section className="panel source-detail-panel source-summary" aria-busy={loading || undefined}>
-      <div className="source-heading"><div><h2>拉平耶尔维 · 道路监测</h2><p>芬兰 6 号公路 · 23014、23015 · 5 分钟窗口 · 每 60 秒更新</p></div><span className={`source-state ${stale || error || data?.status.lastError ? 'source-state-warning' : ''}`}>{statusLabel}</span></div>
+      <div className="source-heading"><div><h2>{region || '拉平耶尔维'} · 道路监测</h2><p>{stations.length ? `${stations.length} 个监测站 · ` : ''}芬兰道路 · 5 分钟窗口 · 每 60 秒更新</p></div><span className={`source-state ${stale || error || data?.status.lastError ? 'source-state-warning' : ''}`}>{statusLabel}</span></div>
       {(stale || data?.status.lastError) && <div className="error-strip" role="status"><AlertTriangle size={16} />{stale ? `观测已超过 10 分钟，${data?.status.lastError ? '上游数据暂未更新。' : ''}以下保留最近一次成功获取的结果，请勿作为当前路况。` : `上游数据暂未更新：${data?.status.lastError}${items.length > 0 ? '。以下为最近一次成功获取的观测。' : ''}`}</div>}
       <div className="source-chart-heading"><h3>各方向最新观测</h3><div className="segmented-control" role="group" aria-label="选择原始观测指标"><button type="button" className={metric === 'flow' ? 'selected' : ''} aria-pressed={metric === 'flow'} onClick={() => setMetric('flow')}>流率 · 辆 / 小时</button><button type="button" className={metric === 'speed' ? 'selected' : ''} aria-pressed={metric === 'speed'} onClick={() => setMetric('speed')}>速度 · km/h</button></div></div>
       {items.length > 0 ? <div className="source-chart" role="img" aria-label={`${items.length} 个监测方向的${metric === 'flow' ? '原始流率' : '平均速度'}条形图，精确数值可展开方向观测明细查看`}><ReactEChartsCore echarts={echarts} option={option} style={{ height: 250, width: '100%' }} notMerge /></div> : <div className="empty-state"><span><Database size={22} /></span><strong>{loading ? '正在读取观测' : '尚未取得完整观测'}</strong><p>获取成功后显示各方向的流率与速度。</p></div>}

@@ -75,9 +75,10 @@ npm run dev
 | POST | `/api/traffic/events` | 接入单条交通事件 |
 | POST | `/api/traffic/import` | 上传 CSV 并创建导入任务 |
 | GET | `/api/dashboard/overview` | 总览指标 |
-| GET | `/api/dashboard/trend` | 趋势数据，支持 `range`、`metric` |
-| GET | `/api/dashboard/intersections/top` | 路口排行 |
-| GET | `/api/alerts` | 告警列表，支持 `level`、`status` |
+| GET | `/api/dashboard/regions` | 当前可用监控区域 |
+| GET | `/api/dashboard/trend` | 趋势数据，支持 `range`、`metric`、`region` |
+| GET | `/api/dashboard/intersections/top` | 路口排行，支持 `region` |
+| GET | `/api/alerts` | 告警列表，支持 `level`、`status`、`region` |
 | PATCH | `/api/alerts/:id/acknowledge` | 确认告警 |
 | PATCH | `/api/alerts/:id/resolve` | 处理告警 |
 | GET | `/api/admin/import-jobs` | 导入任务列表 |

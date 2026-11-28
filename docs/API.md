@@ -132,9 +132,13 @@ intersection_id,event_time,vehicle_count,avg_speed,source
 
 ## Dashboard
 
+### `GET /api/dashboard/regions`
+
+返回当前可用的监控区域列表。区域来自当前交通指标监测点；已启用监控源时，也会合并摄像头的行政区域。返回格式为 `{ "regions": ["区域名"] }`。
+
 ### `GET /api/dashboard/overview`
 
-返回总车流、平均速度、平台速度拥堵分数、活动告警数、热点路口、更新时间和数据新鲜度。拥堵分数按自由流参考速度归一化，取值 0–100，数值越大表示速度下降越明显；它不是上游官方拥堵指数。
+返回总车流、平均速度、平台速度拥堵分数、活动告警数、热点路口、更新时间和数据新鲜度。可选查询参数 `region` 按监测点区域筛选。拥堵分数按自由流参考速度归一化，取值 0–100，数值越大表示速度下降越明显；它不是上游官方拥堵指数。
 
 ### `GET /api/dashboard/trend`
 
@@ -146,19 +150,20 @@ intersection_id,event_time,vehicle_count,avg_speed,source
 | `metric` | `vehicles`、`speed`、`congestion` |
 | `interval` | 可选窗口间隔。未提供时由范围决定 |
 | `intersectionId` | 可选，仅限已配置路口 |
+| `region` | 可选，按监测点区域筛选 |
 | `startTime`、`endTime` | 可选，RFC3339 自定义时间范围；结束必须晚于开始 |
 
 趋势只返回已经结束的统计窗口，不把尚未完成的当前窗口显示为零。
 
 ### `GET /api/dashboard/intersections/top`
 
-查询参数：`limit`（默认 10，最大 100）、`startTime`、`endTime`。返回按拥堵指数排序的路口摘要。
+查询参数：`limit`（默认 10，最大 100）、`startTime`、`endTime`、`region`。返回当前区域内按拥堵指数重新排名的路口摘要。
 
 ## 告警
 
 ### `GET /api/alerts`
 
-查询参数：`level`（`all`、`critical`、`warning`、`info`）、`status`（`all`、`new`、`acknowledged`、`resolved`）、`startTime`、`endTime`、`page`、`pageSize`。
+查询参数：`level`（`all`、`critical`、`warning`、`info`）、`status`（`all`、`new`、`acknowledged`、`resolved`）、`startTime`、`endTime`、`page`、`pageSize`、`region`。
 
 `page` 默认 1；`pageSize` 默认 50，最大 200。响应 `data` 是当前页数组，分页信息在 `pagination` 中。
 

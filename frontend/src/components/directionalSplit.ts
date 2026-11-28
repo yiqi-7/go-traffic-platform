@@ -9,8 +9,8 @@ export type DirectionalSplit = {
 }
 
 // Compare one cross-section in one fixed window. Never add neighboring stations.
-export function directionalSplits(snapshot: DigitrafficSnapshot): DirectionalSplit[] {
-  return [...(snapshot.stations ?? [])].sort((a, b) => a.id - b.id).map((station) => {
+export function directionalSplits(snapshot: DigitrafficSnapshot, region = ''): DirectionalSplit[] {
+  return [...(snapshot.stations ?? [])].filter((station) => !region || station.municipality.trim().toLocaleLowerCase() === region.trim().toLocaleLowerCase()).sort((a, b) => a.id - b.id).map((station) => {
     const events = (snapshot.events ?? []).filter((item) => item.stationId === station.id)
     const firstDirection = events.filter((item) => item.direction === 1)
     const secondDirection = events.filter((item) => item.direction === 2)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Fragment } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
@@ -49,6 +49,10 @@ const navItems = [
   { to: '/operations', label: '任务与记录', icon: ServerCog, section: '运营后台' },
 ]
 
+type RegionContextValue = { region: string; regions: string[]; setRegion: (value: string) => void }
+const RegionContext = createContext<RegionContextValue>({ region: '', regions: [], setRegion: () => undefined })
+function useRegion() { return useContext(RegionContext) }
+
 echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer])
 
 function App() {
@@ -68,6 +72,8 @@ function Shell() {
   const [refreshing, setRefreshing] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const [dataStatus, setDataStatus] = useState<DataStatus | null>(null)
+  const [regions, setRegions] = useState<string[]>([])
+  const [region, setRegionState] = useState(() => window.localStorage.getItem('traffic-platform-region') ?? '')
   const [statusError, setStatusError] = useState(false)
   const sidebarRef = useRef<HTMLElement>(null)
   const mainRef = useRef<HTMLElement>(null)
@@ -85,9 +91,15 @@ function Shell() {
 
   useEffect(() => {
     let active = true
-    api.dataStatus().then((status) => { if (active) { setDataStatus(status); setStatusError(false) } }).catch(() => { if (active) setStatusError(true) })
+    Promise.all([api.dataStatus(), api.regions()]).then(([status, nextRegions]) => { if (active) { setDataStatus(status); setRegions(nextRegions); setStatusError(false) } }).catch(() => { if (active) setStatusError(true) })
     return () => { active = false }
   }, [refreshKey])
+
+  const setRegion = (value: string) => {
+    setRegionState(value)
+    if (value) window.localStorage.setItem('traffic-platform-region', value)
+    else window.localStorage.removeItem('traffic-platform-region')
+  }
 
   useEffect(() => {
     const refreshVisibleData = () => {
@@ -191,22 +203,22 @@ function Shell() {
       <main ref={mainRef} className="main-content">
         <header className="topbar">
           <button ref={setMobileNavTrigger} className="mobile-menu" aria-label="打开导航" aria-expanded={mobileNavOpen} aria-controls="primary-sidebar" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button>
-          <div className="topbar-actions"><span className={`last-sync ${statusError ? 'source-sync-warning' : ''}`}><span className={`sync-dot ${refreshing ? 'is-refreshing' : ''}`} />{syncLabel}</span><button className={`icon-button ${refreshing ? 'is-refreshing' : ''}`} aria-label="刷新当前页面数据" onClick={refreshData} disabled={refreshing}><RefreshCw size={17} /></button></div>
+          <div className="topbar-actions"><label className="region-picker"><span>监控区域</span><select aria-label="选择监控区域" value={region} onChange={(event) => setRegion(event.target.value)}><option value="">全部区域</option>{region && !regions.includes(region) && <option value={region}>{region}</option>}{regions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><span className={`last-sync ${statusError ? 'source-sync-warning' : ''}`}><span className={`sync-dot ${refreshing ? 'is-refreshing' : ''}`} />{syncLabel}</span><button className={`icon-button ${refreshing ? 'is-refreshing' : ''}`} aria-label="刷新当前页面数据" onClick={refreshData} disabled={refreshing}><RefreshCw size={17} /></button></div>
         </header>
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement || (refreshing ? '正在更新数据' : '')}</div>
-        <div className="page-wrap">
+        <RegionContext.Provider value={{ region, regions, setRegion }}><div className="page-wrap">
           <Routes>
             <Route path="/dashboard" element={<OverviewPage refreshKey={refreshKey} dataStatus={dataStatus} />} />
             <Route path="/dashboard/trend" element={<TrendPage refreshKey={refreshKey} />} />
             <Route path="/dashboard/intersections" element={<IntersectionsPage refreshKey={refreshKey} />} />
             <Route path="/alerts" element={<AlertsPage refreshKey={refreshKey} />} />
-            <Route path="/sources" element={<DataSourcesPage refreshKey={refreshKey} />} />
-            <Route path="/monitoring" element={<MonitoringPage refreshKey={refreshKey} />} />
+            <Route path="/sources" element={<DataSourcesPage refreshKey={refreshKey} region={region} />} />
+            <Route path="/monitoring" element={<MonitoringPage refreshKey={refreshKey} region={region} onRegionChange={setRegion} />} />
             <Route path="/imports" element={<ImportsPage refreshKey={refreshKey} />} />
             <Route path="/operations" element={<OperationsPage refreshKey={refreshKey} />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
-        </div>
+        </div></RegionContext.Provider>
       </main>
     </div>
   )
@@ -222,6 +234,7 @@ function PageIntro({ title, actions }: { title: string; actions?: React.ReactNod
 }
 
 function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStatus: DataStatus | null }) {
+  const { region } = useRegion()
   const [overview, setOverview] = useState<Overview | null>(null)
   const [trends, setTrends] = useState<Record<string, Trend>>({})
   const [alerts, setAlerts] = useState<Alert[]>([])
@@ -232,7 +245,7 @@ function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStat
     let current = true
     setLoading(true)
     setError('')
-    Promise.allSettled([api.overview(), api.trend('24h', 'vehicles'), Promise.all([api.alerts('all', 'new', undefined, undefined, 1, 3), api.alerts('all', 'acknowledged', undefined, undefined, 1, 3)]).then((groups) => groups.flat().sort((a, b) => Date.parse(b.triggeredAt) - Date.parse(a.triggeredAt)))] as const).then((results) => {
+    Promise.allSettled([api.overview(region), api.trend('24h', 'vehicles', undefined, undefined, undefined, region), Promise.all([api.alerts('all', 'new', undefined, undefined, 1, 3, region), api.alerts('all', 'acknowledged', undefined, undefined, 1, 3, region)]).then((groups) => groups.flat().sort((a, b) => Date.parse(b.triggeredAt) - Date.parse(a.triggeredAt)))] as const).then((results) => {
       if (!current) return
       const [overviewResult, vehicleResult, alertResult] = results
       if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value)
@@ -246,7 +259,7 @@ function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStat
       setLoading(false)
     })
     return () => { current = false }
-  }, [refreshKey])
+  }, [refreshKey, region])
   const isDigitraffic = dataStatus?.activeMetricSource === 'digitraffic-lapinjarvi'
   const activeSource = dataStatus?.dataSources.find((source) => source.name === dataStatus.activeMetricSource)
   const emptyRealMode = Boolean(dataStatus && (isDigitraffic ? !activeSource?.eventCount : !dataStatus.demoEnabled && !hasIngestedEventSource(dataStatus)))
@@ -256,11 +269,11 @@ function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStat
   return <>
     <PageIntro title="运行总览" />
     {error && <ErrorStrip message={error} />}
-    <div className="overview-source"><Database size={15} /><span>{isDigitraffic ? '芬兰 · 拉平耶尔维官方数据' : dataStatus?.demoEnabled ? '演示数据' : hasIngestedEventSource(dataStatus) ? '已导入交通事件' : '等待交通数据接入'}</span>{staleSource && <span className="overview-source-warning">观测已过期</span>}{emptyRealMode && <NavLink to="/imports">导入 CSV <ArrowUpRight size={14} /></NavLink>}</div>
+    <div className="overview-source"><Database size={15} /><span>{isDigitraffic ? `${region || '芬兰 · 拉平耶尔维'} 官方数据` : dataStatus?.demoEnabled ? '演示数据' : hasIngestedEventSource(dataStatus) ? '已导入交通事件' : '等待交通数据接入'}</span>{staleSource && <span className="overview-source-warning">观测已过期</span>}{emptyRealMode && <NavLink to="/imports">导入 CSV <ArrowUpRight size={14} /></NavLink>}</div>
     {staleSource && <div className="sr-only" role="status">最新官方观测已超过 10 分钟，页面保留最近一次结果。</div>}
     <section className="hero-stage hero-stage-glass" aria-busy={loading || undefined}>
       <div className="hero-copy"><div className="hero-number">{emptyRealMode ? '—' : overview ? formatNumber(overview.totalVehicles) : '—'}<span>估算辆 / 5 分钟</span></div><div className="hero-caption">{emptyRealMode ? '暂无可用车流' : `最近事件 ${overview?.dataFreshness ?? '读取中'}`}</div></div>
-      <DirectionalBalance refreshKey={refreshKey} source={dataStatus ? dataStatus.activeMetricSource ?? '' : null} />
+      <DirectionalBalance refreshKey={refreshKey} source={dataStatus ? dataStatus.activeMetricSource ?? '' : null} region={region} />
       <div className="hero-hotspot"><div className="hotspot-heading"><h2>重点监测方向</h2><span className={`severity-pill ${emptyRealMode ? 'info' : severityForStatus(overview?.hotspot.status)}`}>{emptyRealMode ? '暂无数据' : overview ? statusLabel(overview.hotspot.status) : '读取中'}</span></div><strong className="hotspot-name">{emptyRealMode ? '暂无观测' : overview?.hotspot.name ?? '—'}</strong>{overview?.hotspot.zone && <p>{overview.hotspot.zone}</p>}<NavLink to="/dashboard/intersections" className="hero-link">查看监测点排行 <ArrowUpRight size={15} /></NavLink></div>
     </section>
     <section className="metric-strip">
@@ -276,6 +289,7 @@ function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStat
 }
 
 function TrendPage({ refreshKey }: { refreshKey: number }) {
+  const { region } = useRegion()
   const [range, setRange] = useState('24h')
   const [metric, setMetric] = useState('vehicles')
   const [trend, setTrend] = useState<Trend | null>(null)
@@ -286,9 +300,9 @@ function TrendPage({ refreshKey }: { refreshKey: number }) {
     setLoading(true)
     setError('')
     setTrend(null)
-    api.trend(range, metric).then((data) => { if (current) setTrend(data) }).catch((e) => { if (current) setError(errorMessage(e)) }).finally(() => { if (current) setLoading(false) })
+    api.trend(range, metric, undefined, undefined, undefined, region).then((data) => { if (current) setTrend(data) }).catch((e) => { if (current) setError(errorMessage(e)) }).finally(() => { if (current) setLoading(false) })
     return () => { current = false }
-  }, [range, metric, refreshKey])
+  }, [range, metric, refreshKey, region])
   const measuredPoints = trend?.points.filter((point) => point.hasData) ?? []
   const latestObservation = measuredPoints[measuredPoints.length - 1]
   const peakPoint = measuredPoints.reduce<Trend['points'][number] | undefined>((peak, point) => !peak || metricValue(point, metric) > metricValue(peak, metric) ? point : peak, undefined)
@@ -306,6 +320,7 @@ function TrendPage({ refreshKey }: { refreshKey: number }) {
 }
 
 function IntersectionsPage({ refreshKey }: { refreshKey: number }) {
+  const { region } = useRegion()
   const [items, setItems] = useState<IntersectionSummary[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -316,9 +331,9 @@ function IntersectionsPage({ refreshKey }: { refreshKey: number }) {
   const load = () => {
     setLoading(true)
     setError('')
-    return api.intersections(0).then((nextItems) => { setItems(nextItems); setPage(1); setPageInput('1') }).catch((e) => setError(errorMessage(e))).finally(() => setLoading(false))
+    return api.intersections(0, undefined, undefined, region).then((nextItems) => { setItems(nextItems); setPage(1); setPageInput('1') }).catch((e) => setError(errorMessage(e))).finally(() => setLoading(false))
   }
-  useEffect(() => { void load() }, [refreshKey])
+  useEffect(() => { void load() }, [refreshKey, region])
   const visibleItems = focusOnly ? items.filter((item) => item.status !== 'stable') : items
   const pageCount = Math.max(1, Math.ceil(visibleItems.length / pageSize))
   const boundedPage = Math.min(page, pageCount)
@@ -340,6 +355,7 @@ function IntersectionsPage({ refreshKey }: { refreshKey: number }) {
 }
 
 function AlertsPage({ refreshKey }: { refreshKey: number }) {
+  const { region } = useRegion()
   const [level, setLevel] = useState('all')
   const [status, setStatus] = useState('all')
   const [alerts, setAlerts] = useState<Alert[]>([])
@@ -355,14 +371,14 @@ function AlertsPage({ refreshKey }: { refreshKey: number }) {
   const load = () => {
     setLoading(true)
     setError('')
-    return api.alertsPage(level, status, page, pageSize).then((result) => {
+    return api.alertsPage(level, status, page, pageSize, region).then((result) => {
       setAlerts(result.items)
       setPages(result.pages)
       setTotal(result.total)
       if (result.pages > 0 && page > result.pages) setPage(result.pages)
     }).catch((e) => setError(errorMessage(e))).finally(() => setLoading(false))
   }
-  useEffect(() => { void load() }, [level, status, page, pageSize, refreshKey])
+  useEffect(() => { void load() }, [level, status, page, pageSize, refreshKey, region])
   return <>
     <PageIntro title="异常告警" />
     {error && <ErrorStrip message={error} />}

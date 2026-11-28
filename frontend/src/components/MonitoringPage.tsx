@@ -27,7 +27,7 @@ function cameraKey(camera: WeathercamObservation) {
   return `${camera.stationId}:${camera.presetId}`
 }
 
-export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
+export function MonitoringPage({ refreshKey, region = '', onRegionChange }: { refreshKey: number; region?: string; onRegionChange?: (value: string) => void }) {
   const [data, setData] = useState<WeathercamTraffic | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -72,8 +72,9 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
     // edited upstream and must not move a camera to another page.
     return a.stationId.localeCompare(b.stationId) || a.presetId.localeCompare(b.presetId) || (a.stationName || '').localeCompare(b.stationName || '', 'zh-CN')
   }), [data])
-  const regionOptions = useMemo(() => [...new Set(cameras.map((camera) => camera.region?.trim() || '未标注区域'))].sort((a, b) => a.localeCompare(b, 'zh-CN')), [cameras])
-  const filteredCameras = useMemo(() => regionFilter === 'all' ? cameras : cameras.filter((camera) => (camera.region?.trim() || '未标注区域') === regionFilter), [cameras, regionFilter])
+  const cameraRegion = (camera: WeathercamObservation) => camera.municipality?.trim() || camera.region?.trim() || '未标注区域'
+  const regionOptions = useMemo(() => [...new Set(cameras.map(cameraRegion))].sort((a, b) => a.localeCompare(b, 'zh-CN')), [cameras])
+  const filteredCameras = useMemo(() => regionFilter === 'all' ? cameras : cameras.filter((camera) => cameraRegion(camera).toLocaleLowerCase() === regionFilter.trim().toLocaleLowerCase()), [cameras, regionFilter])
   const pageCount = Math.max(1, Math.ceil(filteredCameras.length / pageSize))
   const visibleCameras = useMemo(() => filteredCameras.slice((page - 1) * pageSize, page * pageSize), [filteredCameras, page, pageSize])
   const rangeStart = filteredCameras.length ? (page - 1) * pageSize + 1 : 0
@@ -118,6 +119,10 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
   useEffect(() => {
     if (regionFilter !== 'all' && !regionOptions.includes(regionFilter)) setRegionFilter('all')
   }, [regionFilter, regionOptions])
+
+  useEffect(() => {
+    setRegionFilter(region || 'all')
+  }, [region])
 
   useEffect(() => {
     if (filteredCameras.length && (!selectedId || !filteredCameras.some((camera) => cameraKey(camera) === selectedId))) setSelectedId(cameraKey(filteredCameras[0]))
@@ -260,7 +265,7 @@ export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
       <section className="panel monitoring-grid-panel" aria-label="监控画面列表">
         <div className="monitoring-grid-header">
           <div className="monitoring-grid-heading"><div><h2>监控点</h2><span>{rangeStart}–{rangeEnd} / 共 {filteredCameras.length} 个</span></div><span className={`monitoring-status ${statusTone}`}>{statusLabel}{staleCount ? ` · ${staleCount} 个过期` : ''}</span></div>
-          <div className="monitoring-grid-tools"><label className="sr-only" htmlFor="monitoring-region">按区域筛选</label><select id="monitoring-region" aria-label="按区域筛选" value={regionFilter} onChange={(event) => { setRegionFilter(event.target.value); setPage(1); setPageInput('1') }}><option value="all">全部区域</option>{regionOptions.map((region) => <option key={region} value={region}>{region}</option>)}</select><label className="sr-only" htmlFor="monitoring-page-size">每页数量</label><select id="monitoring-page-size" aria-label="每页数量" value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))}><option value={12}>12 个</option><option value={24}>24 个</option><option value={48}>48 个</option><option value={96}>96 个</option></select>{data?.snapshot.regionsLoading && <span className="monitoring-sync-meta">区域同步中</span>}</div>
+          <div className="monitoring-grid-tools"><label className="sr-only" htmlFor="monitoring-region">按区域筛选</label><select id="monitoring-region" aria-label="按区域筛选" value={regionFilter} onChange={(event) => { const value = event.target.value; setRegionFilter(value); onRegionChange?.(value === 'all' ? '' : value); setPage(1); setPageInput('1') }}><option value="all">全部区域</option>{regionOptions.map((region) => <option key={region} value={region}>{region}</option>)}</select><label className="sr-only" htmlFor="monitoring-page-size">每页数量</label><select id="monitoring-page-size" aria-label="每页数量" value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))}><option value={12}>12 个</option><option value={24}>24 个</option><option value={48}>48 个</option><option value={96}>96 个</option></select>{data?.snapshot.regionsLoading && <span className="monitoring-sync-meta">区域同步中</span>}</div>
         </div>
         <div className="monitoring-grid">{visibleCameras.map((camera) => {
           const stale = cameraIsStale(camera, now)

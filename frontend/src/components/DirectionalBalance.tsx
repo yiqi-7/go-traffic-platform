@@ -8,7 +8,7 @@ const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour
 const calendar = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' })
 const windowLabel = (start: number, end: number) => `${calendar.format(start)} ${clock.format(start)}–${clock.format(end)}`
 
-export function DirectionalBalance({ refreshKey, source }: { refreshKey: number; source: string | null }) {
+export function DirectionalBalance({ refreshKey, source, region = '' }: { refreshKey: number; source: string | null; region?: string }) {
   const [data, setData] = useState<DigitrafficTraffic | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -25,7 +25,7 @@ export function DirectionalBalance({ refreshKey, source }: { refreshKey: number;
     return () => { current = false }
   }, [refreshKey, supported])
 
-  const rows = supported && data ? directionalSplits(data.snapshot) : []
+  const rows = supported && data ? directionalSplits(data.snapshot, region) : []
   const now = Date.now()
   const expired = rows.some((row) => row.windowEnd !== undefined && now - row.windowEnd > 600_000)
   const future = rows.some((row) => row.windowEnd !== undefined && row.windowEnd > now + 60_000)

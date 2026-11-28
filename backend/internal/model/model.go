@@ -187,6 +187,9 @@ type TrendQuery struct {
 	Metric         string
 	Interval       string
 	IntersectionID string
-	StartTime      *time.Time
-	EndTime        *time.Time
+	// Region filters by the normalized Intersection.Zone value. An empty
+	// region keeps the historical all-regions behaviour.
+	Region    string
+	StartTime *time.Time
+	EndTime   *time.Time
 }

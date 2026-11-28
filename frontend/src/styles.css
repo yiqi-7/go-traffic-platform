@@ -1219,3 +1219,53 @@ th {
   .trend-toolbar .chart-note { max-width: none; }
   .insight-card strong { font-size: 20px; line-height: 1.5; }
 }
+
+/* Full-canvas operating workspace.
+   The rail remains a stable navigation edge; every page beside it uses the
+   remaining viewport instead of stopping at an artificial reading-column
+   width. The smaller inset is intentional for an operations surface: it
+   keeps controls reachable while giving charts, tables and camera grids the
+   space they need. */
+.main-content { width: auto; flex: 1 1 auto; }
+.topbar,
+.page-wrap { width: 100%; max-width: none; }
+.topbar { padding-inline: clamp(18px, 1.5vw, 30px); }
+.region-picker { display: inline-flex; align-items: center; gap: 8px; color: #9eafb4; font-size: 12px; white-space: nowrap; }
+.region-picker select { min-height: 32px; padding: 0 28px 0 10px; border: 1px solid rgba(157, 192, 204, .22); border-radius: 8px; color: #e5eff1; background: #111c23; font-size: 12px; }
+.region-picker select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.page-wrap {
+  flex: 1 1 auto;
+  min-height: calc(100vh - 70px);
+  padding: 30px clamp(18px, 1.5vw, 30px) 58px;
+}
+.page-wrap > * { width: 100%; min-width: 0; }
+.page-intro,
+.overview-grid,
+.editorial-grid,
+.trend-main-panel,
+.trend-insights,
+.rank-summary,
+.alerts-table-panel,
+.upload-zone,
+.jobs-panel,
+.ops-health-grid,
+.ops-disclosure,
+.operations-columns,
+.source-detail-panel,
+.monitoring-page { width: 100%; }
+
+@media (max-width: 1160px) and (min-width: 801px) {
+  .topbar { padding-inline: 20px; }
+  .page-wrap { padding-inline: 20px; }
+}
+
+@media (min-width: 1441px) {
+  .page-wrap { padding-inline: 24px; }
+}
+
+@media (max-width: 800px) {
+  .topbar { padding-inline: 18px; }
+  .page-wrap { min-height: calc(100vh - 64px); padding-inline: 18px; }
+  .region-picker span { display: none; }
+  .region-picker select { max-width: 132px; }
+}

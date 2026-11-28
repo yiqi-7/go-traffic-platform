@@ -458,6 +458,45 @@ func (s *Store) HasIntersection(id string) bool {
 	return false
 }
 
+// Regions returns distinct non-empty zone names for active metric locations.
+func (s *Store) Regions() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	regions := make(map[string]string)
+	for _, intersection := range s.intersections {
+		if !s.metricIntersectionLocked(intersection.ID) {
+			continue
+		}
+		label := strings.TrimSpace(intersection.Zone)
+		if label == "" {
+			continue
+		}
+		key := strings.ToLower(label)
+		if _, exists := regions[key]; !exists {
+			regions[key] = label
+		}
+	}
+	items := make([]string, 0, len(regions))
+	for _, region := range regions {
+		items = append(items, region)
+	}
+	sort.Strings(items)
+	return items
+}
+
+func (s *Store) regionMatchesLocked(intersectionID, region string) bool {
+	region = strings.TrimSpace(region)
+	if region == "" {
+		return true
+	}
+	for _, intersection := range s.intersections {
+		if intersection.ID == intersectionID {
+			return strings.EqualFold(strings.TrimSpace(intersection.Zone), region)
+		}
+	}
+	return false
+}
+
 func (s *Store) DataStatus() model.DataStatus {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -652,10 +691,17 @@ func buildAggregates(events []model.Event, windowSize time.Duration) map[string]
 }
 
 func (s *Store) Overview() model.Overview {
+	return s.OverviewFiltered("")
+}
+
+// OverviewFiltered returns the overview for one Intersection.Zone. Matching
+// is case-insensitive and whitespace around the requested region is ignored.
+// An empty region preserves the original all-regions overview.
+func (s *Store) OverviewFiltered(region string) model.Overview {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	now := time.Now().UTC()
-	latest := s.latestSummariesLocked()
+	latest := s.latestSummariesForRegionLocked(region)
 	var total int
 	var speedSum, congestionSum float64
 	for _, summary := range latest {
@@ -674,6 +720,9 @@ func (s *Store) Overview() model.Overview {
 	active := 0
 	for _, alert := range s.alerts {
 		if !s.metricIntersectionLocked(alert.IntersectionID) {
+			continue
+		}
+		if !s.regionMatchesLocked(alert.IntersectionID, region) {
 			continue
 		}
 		if alert.Status != "resolved" {
@@ -779,6 +828,9 @@ func (s *Store) TrendFiltered(query model.TrendQuery) model.TrendResponse {
 			if query.IntersectionID != "" && event.IntersectionID != query.IntersectionID {
 				continue
 			}
+			if !s.regionMatchesLocked(event.IntersectionID, query.Region) {
+				continue
+			}
 			if !event.EventTime.Before(pointTime) && event.EventTime.Before(pointTime.Add(step)) && !event.EventTime.After(end) {
 				hasData = true
 				vehicles += event.VehicleCount
@@ -823,12 +875,16 @@ func (s *Store) TopIntersections(limit int) []model.IntersectionSummary {
 	return s.TopIntersectionsFiltered(limit, nil, nil)
 }
 
-func (s *Store) TopIntersectionsFiltered(limit int, startTime, endTime *time.Time) []model.IntersectionSummary {
+func (s *Store) TopIntersectionsFiltered(limit int, startTime, endTime *time.Time, regions ...string) []model.IntersectionSummary {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	items := s.latestSummariesLocked()
+	region := ""
+	if len(regions) > 0 {
+		region = regions[0]
+	}
+	items := s.latestSummariesForRegionLocked(region)
 	if startTime != nil || endTime != nil {
-		items = s.rangeSummariesLocked(startTime, endTime)
+		items = s.rangeSummariesForRegionLocked(startTime, endTime, region)
 	}
 	if limit <= 0 || limit > len(items) {
 		limit = len(items)
@@ -837,9 +893,16 @@ func (s *Store) TopIntersectionsFiltered(limit int, startTime, endTime *time.Tim
 }
 
 func (s *Store) rangeSummariesLocked(startTime, endTime *time.Time) []model.IntersectionSummary {
+	return s.rangeSummariesForRegionLocked(startTime, endTime, "")
+}
+
+func (s *Store) rangeSummariesForRegionLocked(startTime, endTime *time.Time, region string) []model.IntersectionSummary {
 	items := make([]model.IntersectionSummary, 0, len(s.intersections))
 	for _, intersection := range s.intersections {
 		if !s.metricIntersectionLocked(intersection.ID) {
+			continue
+		}
+		if !s.regionMatchesLocked(intersection.ID, region) {
 			continue
 		}
 		vehicles := 0
@@ -891,9 +954,16 @@ func (s *Store) rangeSummariesLocked(startTime, endTime *time.Time) []model.Inte
 }
 
 func (s *Store) latestSummariesLocked() []model.IntersectionSummary {
+	return s.latestSummariesForRegionLocked("")
+}
+
+func (s *Store) latestSummariesForRegionLocked(region string) []model.IntersectionSummary {
 	items := make([]model.IntersectionSummary, 0, len(s.intersections))
 	for _, intersection := range s.intersections {
 		if !s.metricIntersectionLocked(intersection.ID) {
+			continue
+		}
+		if !s.regionMatchesLocked(intersection.ID, region) {
 			continue
 		}
 		points := s.aggregates[intersection.ID]
@@ -920,12 +990,19 @@ func (s *Store) ListAlerts(level, status string) []model.Alert {
 	return s.ListAlertsFiltered(level, status, nil, nil)
 }
 
-func (s *Store) ListAlertsFiltered(level, status string, startTime, endTime *time.Time) []model.Alert {
+func (s *Store) ListAlertsFiltered(level, status string, startTime, endTime *time.Time, regions ...string) []model.Alert {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	region := ""
+	if len(regions) > 0 {
+		region = regions[0]
+	}
 	items := make([]model.Alert, 0, len(s.alerts))
 	for _, alert := range s.alerts {
 		if !s.metricIntersectionLocked(alert.IntersectionID) {
+			continue
+		}
+		if !s.regionMatchesLocked(alert.IntersectionID, region) {
 			continue
 		}
 		if level != "" && level != "all" && alert.Level != level {

@@ -3,6 +3,7 @@ package store
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -202,6 +203,45 @@ func TestFilteredQueriesReturnOnlyRequestedWindowsAndStatuses(t *testing.T) {
 		t.Fatalf("history time filter was ignored: %+v", histories)
 	}
 }
+
+func TestRegionFiltersDashboardMetricsAndAlerts(t *testing.T) {
+	t.Setenv("DEMO_DATA", "false")
+	t.Setenv("TRAFFIC_ACTIVE_SOURCE", "")
+	s := New()
+	windowStart := time.Now().UTC().Truncate(5 * time.Minute).Add(-5 * time.Minute)
+	for _, event := range []model.Event{
+		{ID: "region-a", IntersectionID: "A-101", EventTime: windowStart.Add(time.Minute), VehicleCount: 12, AvgSpeed: 80, Source: "sensor"},
+		{ID: "region-b", IntersectionID: "B-118", EventTime: windowStart.Add(2 * time.Minute), VehicleCount: 25, AvgSpeed: 20, Source: "sensor"},
+	} {
+		if _, inserted := s.AddEvent(event); !inserted {
+			t.Fatalf("event %s was not inserted", event.ID)
+		}
+	}
+
+	if got := s.OverviewFiltered("  空港片区 "); got.TotalVehicles != 25 || got.Hotspot.IntersectionID != "B-118" {
+		t.Fatalf("overview did not filter by normalized region: %+v", got)
+	}
+	trend := s.TrendFiltered(model.TrendQuery{Metric: "vehicles", Interval: "5m", Region: "空港片区", StartTime: &windowStart, EndTime: timePtr(windowStart.Add(5 * time.Minute))})
+	if len(trend.Points) != 1 || trend.Points[0].TotalVehicles != 25 {
+		t.Fatalf("trend did not filter by region: %+v", trend.Points)
+	}
+	if got := s.TopIntersectionsFiltered(0, nil, nil, "空港片区"); len(got) != 1 || got[0].IntersectionID != "B-118" || got[0].Rank != 1 {
+		t.Fatalf("ranking did not filter and rerank by region: %+v", got)
+	}
+	s.alerts = []model.Alert{
+		{ID: 1, IntersectionID: "A-101", Level: "warning", Status: "new", TriggeredAt: windowStart},
+		{ID: 2, IntersectionID: "B-118", Level: "critical", Status: "new", TriggeredAt: windowStart},
+	}
+	if got := s.ListAlertsFiltered("all", "all", nil, nil, "空港片区"); len(got) != 1 || got[0].ID != 2 {
+		t.Fatalf("alerts did not filter by region: %+v", got)
+	}
+	regions := s.Regions()
+	if len(regions) != 10 || !slices.Contains(regions, "中心城区") || !slices.Contains(regions, "空港片区") {
+		t.Fatalf("region list is not distinct and complete: %+v", regions)
+	}
+}
+
+func timePtr(value time.Time) *time.Time { return &value }
 
 func TestAlertActionCustomMetadataSurvivesPersistence(t *testing.T) {
 	t.Setenv("DEMO_DATA", "false")
