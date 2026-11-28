@@ -32,7 +32,7 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { api, downloadTrafficCSV, errorMessage, subscribeToRequests } from './api'
 import type { Alert, AlertHistory, AggregationRun, DataStatus, ExternalSourceStatus, ImportError, ImportJob, IntersectionSummary, Overview, Trend } from './types'
-import { FluxField } from './components/FluxField'
+import { DirectionalBalance } from './components/DirectionalBalance'
 import { SpotlightCard } from './components/SpotlightCard'
 import { DataSourcesPage } from './components/DataSourcesPage'
 import { MonitoringPage } from './components/MonitoringPage'
@@ -265,7 +265,7 @@ function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStat
     {emptyRealMode && <div className="empty-data-banner"><CloudUpload size={18} /><div><strong>真实数据尚未接入</strong><span>当前指标为空，不会把演示数据当作实时路况。</span></div><NavLink to="/imports">导入 CSV <ArrowUpRight size={14} /></NavLink></div>}
     <section className="hero-stage hero-stage-glass" aria-busy={loading || undefined}>
       <div className="hero-copy"><div className="hero-number">{emptyRealMode ? '—' : overview ? formatNumber(overview.totalVehicles) : '—'}<span>{emptyRealMode ? '等待接入事件' : '估算辆 / 5 分钟'}</span></div><div className="hero-caption">{emptyRealMode ? '当前没有可分析车流' : `最近事件 ${overview?.dataFreshness ?? '读取中'}`}</div></div>
-      <div className="city-flow-visual" aria-hidden="true"><FluxField className="hero-flux" gratingPeriodNm={1500} lineCount={19} opacity={0.72} /></div>
+      <DirectionalBalance refreshKey={refreshKey} source={dataStatus ? dataStatus.activeMetricSource ?? '' : null} />
       <div className="hero-hotspot"><div className="hotspot-heading"><h2>重点监测方向</h2><span className={`severity-pill ${emptyRealMode ? 'info' : severityForStatus(overview?.hotspot.status)}`}>{emptyRealMode ? '等待数据' : overview ? statusLabel(overview.hotspot.status) : '读取中'}</span></div><strong className="hotspot-name">{emptyRealMode ? '尚无观测' : overview?.hotspot.name ?? '—'}</strong><p>{emptyRealMode ? '接入后显示监测结果' : overview?.hotspot.zone ?? '正在读取'}</p><NavLink to="/dashboard/intersections" className="hero-link">查看监测点排行 <ArrowUpRight size={15} /></NavLink></div>
     </section>
     <section className="metric-strip">

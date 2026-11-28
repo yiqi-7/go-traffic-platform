@@ -1114,7 +1114,7 @@ th {
 .page-intro .intro-actions { width: auto; }
 .overview-source { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: -8px 0 22px; color: #c7c6d0; font-size: 14px; line-height: 1.6; }
 .overview-source > svg { flex-shrink: 0; }
-.hero-stage { grid-template-columns: minmax(220px, .82fr) minmax(360px, 1.35fr) minmax(280px, 1fr); min-height: 300px; border-radius: 16px; box-shadow: none; }
+.hero-stage { grid-template-columns: minmax(0, .82fr) minmax(0, 1.35fr) minmax(0, 1fr); min-height: 280px; border-radius: 16px; box-shadow: none; }
 .hero-copy { justify-content: center; min-height: 0; padding: 26px; }
 .hero-number { margin: 0; font-size: clamp(40px, 4vw, 56px); }
 .hero-caption { margin-top: 14px; font-size: 13px; }
