@@ -373,6 +373,8 @@ td { color: #b9c8cc; border-color: rgba(157, 192, 204, .11); }
 .pagination-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 17px; padding-top: 15px; border-top: 1px solid var(--border-soft); color: var(--text-subtle); font-size: 12px; }
 .pagination-bar > div { display: flex; align-items: center; gap: 7px; }
 .pagination-bar select { min-height: 36px; padding: 0 11px; border: 1px solid var(--border-soft); border-radius: 10px; color: var(--text-main); background: var(--surface-2); font-size: 12px; }
+.pagination-page-input { width: 48px; min-height: 36px; padding: 0 8px; border: 1px solid var(--border-soft); border-radius: 10px; color: var(--text-main); background: var(--surface-2); text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pagination-page-input:focus { border-color: var(--cyan); outline: 2px solid rgba(127, 244, 226, .22); outline-offset: 2px; }
 .pagination-bar .ghost-button { min-height: 36px; padding: 0 12px; }
 .dialog-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 22px; background: rgba(3, 10, 14, .78); backdrop-filter: blur(8px); }
 .alert-dialog { width: min(480px, 100%); padding: 24px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: #10232b; box-shadow: 0 28px 90px rgba(0, 0, 0, .46); }
@@ -745,7 +747,7 @@ tbody tr[role="button"]:focus-visible { outline: 2px solid var(--focus); outline
   .mobile-intersection-list { display: block; }
   .segmented-control button, .metric-tabs button, .filter-tabs button,
   .alert-actions button, .filter-row select, .pagination-bar select,
-  .pagination-bar .ghost-button { min-height: 44px; }
+  .pagination-bar .ghost-button, .pagination-page-input { min-height: 44px; }
   .metric-tabs button, .filter-tabs button { padding-inline: 16px; }
   .alert-actions button { padding-inline: 13px; }
   h1 { font-size: clamp(34px, 9vw, 48px); letter-spacing: -.03em; }

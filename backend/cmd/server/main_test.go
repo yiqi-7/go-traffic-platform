@@ -78,6 +78,29 @@ func TestWeathercamReplayEndpointReportsDisabledSource(t *testing.T) {
 	}
 }
 
+func TestIntersectionsEndpointLimitZeroReturnsAllObservablePoints(t *testing.T) {
+	t.Setenv("DEMO_DATA", "true")
+	t.Setenv("TRAFFIC_ACTIVE_SOURCE", "")
+	platformStore := store.New()
+	api := newHandler(platformStore)
+	response := assertJSONStatus(t, api, http.MethodGet, "/api/dashboard/intersections/top?limit=0", nil, http.StatusOK, http.Header{}, nil)
+	var ranking []model.IntersectionSummary
+	if err := json.Unmarshal(response.Data, &ranking); err != nil {
+		t.Fatal(err)
+	}
+	if len(ranking) != 10 {
+		t.Fatalf("limit=0 returned %d observable points, want all 10: %+v", len(ranking), ranking)
+	}
+	for index, item := range ranking {
+		if item.Rank != index+1 {
+			t.Fatalf("ranking position %d has rank %d", index+1, item.Rank)
+		}
+		if index > 0 && ranking[index-1].CongestionIndex < item.CongestionIndex {
+			t.Fatalf("ranking is not sorted by congestion: %+v", ranking)
+		}
+	}
+}
+
 type responseEnvelope struct {
 	Code       any             `json:"code"`
 	Message    string          `json:"message"`

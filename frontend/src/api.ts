@@ -92,7 +92,9 @@ export const api = {
     if (intersectionId) params.append('intersectionId', intersectionId)
     return request<Trend>(`/dashboard/trend?${params.toString()}`)
   },
-  intersections: (limit = 10, startTime?: string, endTime?: string) => {
+  // The ranking page needs the complete observable set and paginates locally so
+  // the rank remains global while users move between pages.
+  intersections: (limit = 0, startTime?: string, endTime?: string) => {
     const params = new URLSearchParams()
     params.append('limit', String(limit))
     if (startTime) params.append('startTime', startTime)
