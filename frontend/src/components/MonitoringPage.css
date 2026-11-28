@@ -1,10 +1,12 @@
+.page-wrap:has(.monitoring-page) { max-width: none; }
+.monitoring-page { width: 100%; min-height: calc(100vh - 112px); }
 .monitoring-page-intro { align-items: flex-end; }
 .monitoring-page-intro > div { min-width: 0; }
 .monitoring-page-intro p { margin: 8px 0 0; max-width: 62ch; color: var(--foil-secondary); font-size: 14px; }
 .monitoring-status { display: inline-flex; align-items: center; min-height: 25px; padding: 3px 9px; border: 1px solid var(--foil-line); border-radius: 999px; color: var(--foil-secondary); font-size: 12px; font-weight: 700; }
 .monitoring-status.healthy { color: #e9e7f0; border-color: #777480; background: rgba(233,232,240,.08); }
 .monitoring-status.warning { color: #f2c78e; border-color: #8d663d; background: rgba(181,139,49,.1); }
-.monitoring-layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(290px, .85fr); gap: 16px; align-items: start; }
+.monitoring-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(390px, 1fr); gap: 18px; align-items: stretch; min-height: calc(100vh - 245px); }
 .monitoring-grid-panel, .monitoring-detail-panel { min-width: 0; }
 .monitoring-grid-header { display: grid; gap: 14px; padding-bottom: 15px; border-bottom: 1px solid var(--foil-line-soft); }
 .monitoring-grid-heading, .monitoring-grid-tools, .monitoring-pagination, .monitoring-pagination-actions { display: flex; align-items: center; }
@@ -15,7 +17,7 @@
 .monitoring-grid-tools { gap: 8px; flex-wrap: wrap; }
 .monitoring-grid-tools select { min-height: 32px; padding: 0 28px 0 9px; border: 1px solid var(--foil-line); border-radius: 8px; color: var(--foil-text); background: var(--foil-panel-raised); font-size: 12px; }
 .monitoring-sync-meta { margin-left: auto; font-variant-numeric: tabular-nums; }
-.monitoring-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.monitoring-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 .monitoring-card { display: block; min-width: 0; padding: 0; overflow: hidden; text-align: left; border: 1px solid var(--foil-line); border-radius: 12px; color: var(--foil-text); background: var(--foil-panel-raised); cursor: pointer; transition: border-color .18s ease, transform .18s ease, background .18s ease; }
 .monitoring-card:hover, .monitoring-card:focus-visible, .monitoring-card.is-selected { border-color: var(--foil-silver-light); background: rgba(233,232,240,.08); }
 .monitoring-card:hover { transform: translateY(-2px); }
@@ -32,11 +34,17 @@
 .monitoring-card-info span { color: var(--foil-secondary); font-size: 12px; overflow-wrap: anywhere; }
 .monitoring-pagination { justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--foil-line-soft); }
 .monitoring-pagination-count { color: var(--foil-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
-.monitoring-pagination-actions { gap: 7px; }
-.monitoring-pagination-actions button { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--foil-line); border-radius: 8px; color: var(--foil-text); background: var(--foil-panel-raised); }
+.monitoring-pagination-actions { gap: 6px; flex-wrap: wrap; }
+.monitoring-pagination-actions button { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid var(--foil-line); border-radius: 8px; color: var(--foil-text); background: var(--foil-panel-raised); font-size: 12px; font-variant-numeric: tabular-nums; }
 .monitoring-pagination-actions button:hover:not(:disabled), .monitoring-pagination-actions button:focus-visible { border-color: var(--foil-silver-light); background: rgba(233,232,240,.1); }
+.monitoring-page-number.is-current { color: var(--foil-ink); border-color: var(--foil-silver-light); background: var(--foil-silver-light); }
+.monitoring-page-number-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.monitoring-page-ellipsis { color: var(--foil-tertiary); font-size: 13px; }
+.monitoring-page-jump { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; color: var(--foil-secondary); font-size: 12px; white-space: nowrap; }
+.monitoring-page-jump input { width: 42px; height: 32px; padding: 0 6px; border: 1px solid var(--foil-line); border-radius: 8px; color: var(--foil-text); background: var(--foil-panel-raised); text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.monitoring-page-jump input:focus { border-color: var(--foil-silver-light); outline: 2px solid var(--focus); outline-offset: 2px; }
 .monitoring-pagination-actions button:disabled { opacity: .36; cursor: not-allowed; }
-.monitoring-detail-panel { position: sticky; top: 78px; }
+.monitoring-detail-panel { position: sticky; top: 78px; align-self: start; }
 .monitoring-detail-image { margin-top: 18px; overflow: hidden; aspect-ratio: 16 / 10; border: 1px solid var(--foil-line); border-radius: 10px; background: #121117; }
 .monitoring-detail-facts { display: grid; gap: 12px; margin: 17px 0; }
 .monitoring-detail-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--foil-line-soft); }
@@ -70,7 +78,7 @@
 .monitoring-viewer-stage .stream-image-wrap img { max-width: 100%; max-height: 100%; }
 .monitoring-viewer-controls { justify-content: center; flex-wrap: wrap; min-height: 46px; }
 @media (max-width: 1000px) {
-  .monitoring-layout { grid-template-columns: minmax(0, 1fr); }
+  .monitoring-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .monitoring-detail-panel { position: static; }
 }
 @media (max-width: 800px) {
@@ -79,6 +87,8 @@
   .monitoring-grid-heading { align-items: flex-start; flex-direction: column; }
   .monitoring-sync-meta { width: 100%; margin-left: 0; }
   .monitoring-grid { grid-template-columns: 1fr; }
+  .monitoring-pagination { align-items: flex-start; flex-direction: column; }
+  .monitoring-pagination-actions { width: 100%; }
   .monitoring-footnote { align-items: flex-start; }
   .stream-frame-time { width: 100%; margin-left: 0; }
   .stream-replay-button { margin-left: 0; }
