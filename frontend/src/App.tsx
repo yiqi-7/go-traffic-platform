@@ -444,8 +444,21 @@ function PanelHeader({ title, meta, action }: { title: string; meta?: string; ac
 
 function TrafficChart({ points, metric = 'vehicles', compact = false, height }: { points: Trend['points']; metric?: string; compact?: boolean; height?: number }) {
   const values = points.map((point) => point.hasData ? (metric === 'speed' ? point.avgSpeed : metric === 'congestion' ? point.congestionIndex : point.totalVehicles) : null)
-  const option = useMemo(() => ({ animationDuration: 700, grid: { left: compact ? 8 : 12, right: 16, top: 20, bottom: 12, containLabel: true }, tooltip: { trigger: 'axis', backgroundColor: '#222128', borderColor: '#696873', textStyle: { color: '#f3f2f7' }, valueFormatter: (value: number | null) => value === null ? '未采集 / 等待历史回填' : `${value.toLocaleString()} ${metric === 'vehicles' ? '辆' : metric === 'speed' ? 'km/h' : ''}` }, xAxis: { type: 'category', boundaryGap: false, data: points.map((point) => point.label), axisLine: { lineStyle: { color: '#504d5b' } }, axisTick: { show: false }, axisLabel: { color: '#c4c1ce', fontSize: 12, interval: compact ? 3 : 'auto' } }, yAxis: { type: 'value', splitNumber: 4, axisLabel: { color: '#c4c1ce', fontSize: 12 }, splitLine: { lineStyle: { color: '#383540', type: 'dashed' } }, axisLine: { show: false } }, series: [{ data: values, type: 'line', connectNulls: false, smooth: 0.42, symbol: 'none', lineStyle: { width: compact ? 2 : 2.5, color: '#cfccd9' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(207,204,217,0.14)' }, { offset: 1, color: 'rgba(207,204,217,0)' }] } } }] }), [compact, metric, points, values])
+  const option = useMemo(() => {
+    const span = points.length > 1 ? Date.parse(points[points.length - 1].timestamp) - Date.parse(points[0].timestamp) : 0
+    const labels = points.map((point) => trendAxisLabel(point.timestamp, span))
+    return { animationDuration: 700, grid: { left: compact ? 8 : 12, right: 16, top: 20, bottom: 12, containLabel: true }, tooltip: { trigger: 'axis', backgroundColor: '#222128', borderColor: '#696873', textStyle: { color: '#f3f2f7' }, valueFormatter: (value: number | null) => value === null ? '未采集 / 等待历史回填' : `${value.toLocaleString()} ${metric === 'vehicles' ? '辆' : metric === 'speed' ? 'km/h' : ''}` }, xAxis: { type: 'category', boundaryGap: false, data: labels, axisLine: { lineStyle: { color: '#504d5b' } }, axisTick: { show: false }, axisLabel: { color: '#c4c1ce', fontSize: 12, interval: compact ? 3 : 'auto' } }, yAxis: { type: 'value', splitNumber: 4, axisLabel: { color: '#c4c1ce', fontSize: 12 }, splitLine: { lineStyle: { color: '#383540', type: 'dashed' } }, axisLine: { show: false } }, series: [{ data: values, type: 'line', connectNulls: true, smooth: 0.42, symbol: compact ? 'none' : 'circle', symbolSize: compact ? 0 : 5, lineStyle: { width: compact ? 2 : 2.5, color: '#cfccd9' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(207,204,217,0.14)' }, { offset: 1, color: 'rgba(207,204,217,0)' }] } } }] }
+  }, [compact, metric, points, values])
   return <ReactEChartsCore echarts={echarts} option={option} style={{ height: height ?? (compact ? 230 : 390), width: '100%' }} notMerge lazyUpdate />
+}
+
+function trendAxisLabel(timestamp: string, spanMs: number) {
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return ''
+  const options: Intl.DateTimeFormatOptions = spanMs >= 24 * 60 * 60 * 1000
+    ? { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }
+    : { hour: '2-digit', minute: '2-digit', hour12: false }
+  return date.toLocaleString('zh-CN', { ...options, timeZone: 'Asia/Shanghai' })
 }
 
 function AlertRows({ alerts, detailed = false, busyAlert, onAction }: { alerts: Alert[]; detailed?: boolean; busyAlert?: number | null; onAction?: (value: { alert: Alert; action: 'acknowledge' | 'resolve' }) => void }) {
