@@ -5,6 +5,8 @@
   line-height: 1.65;
 }
 
+.source-heading p { margin: 7px 0 0; color: #c4c1ce; font-size: 13px; }
+
 .source-summary .source-facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
@@ -60,6 +62,12 @@
 
 .source-method-content p { margin: 0 0 12px; }
 .source-disclosure-empty { margin: 0; padding: 12px 4px; color: #c4c1ce; font-size: 14px; }
+
+.source-attribution { margin-top: 12px; color: #a9a6b5; font-size: 12px; }
+.source-attribution summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; }
+.source-attribution summary::-webkit-details-marker { display: none; }
+.source-attribution summary::marker { content: ''; }
+.source-attribution > span { display: block; margin-top: 8px; }
 
 @media (max-width: 800px) {
   .source-summary .source-facts { grid-template-columns: 1fr; gap: 16px; }
