@@ -32,7 +32,6 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { api, downloadTrafficCSV, errorMessage, subscribeToRequests } from './api'
 import type { Alert, AlertHistory, AggregationRun, DataStatus, ExternalSourceStatus, ImportError, ImportJob, IntersectionSummary, Overview, Trend } from './types'
-import { FluxField } from './components/FluxField'
 import { SpotlightCard } from './components/SpotlightCard'
 import { DataSourcesPage } from './components/DataSourcesPage'
 import { MonitoringPage } from './components/MonitoringPage'
@@ -228,6 +227,7 @@ function PageIntro({ title, actions }: { title: string; actions?: React.ReactNod
 function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStatus: DataStatus | null }) {
   const [overview, setOverview] = useState<Overview | null>(null)
   const [trends, setTrends] = useState<Record<string, Trend>>({})
+  const [rankings, setRankings] = useState<IntersectionSummary[]>([])
   const [alerts, setAlerts] = useState<Alert[]>([])
   const [alertsLoaded, setAlertsLoaded] = useState(false)
   const [error, setError] = useState('')
@@ -236,12 +236,13 @@ function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStat
     let current = true
     setLoading(true)
     setError('')
-    Promise.allSettled([api.overview(), api.trend('24h', 'vehicles'), Promise.all([api.alerts('all', 'new', undefined, undefined, 1, 3), api.alerts('all', 'acknowledged', undefined, undefined, 1, 3)]).then((groups) => groups.flat().sort((a, b) => Date.parse(b.triggeredAt) - Date.parse(a.triggeredAt)))] as const).then((results) => {
+    Promise.allSettled([api.overview(), api.trend('24h', 'vehicles'), Promise.all([api.alerts('all', 'new', undefined, undefined, 1, 3), api.alerts('all', 'acknowledged', undefined, undefined, 1, 3)]).then((groups) => groups.flat().sort((a, b) => Date.parse(b.triggeredAt) - Date.parse(a.triggeredAt))), api.intersections(6)] as const).then((results) => {
       if (!current) return
-      const [overviewResult, vehicleResult, alertResult] = results
+      const [overviewResult, vehicleResult, alertResult, rankingResult] = results
       if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value)
       if (vehicleResult.status === 'fulfilled') setTrends((value) => ({ ...value, vehicles: vehicleResult.value }))
       if (alertResult.status === 'fulfilled') { setAlerts(alertResult.value); setAlertsLoaded(true) }
+      if (rankingResult.status === 'fulfilled') setRankings(rankingResult.value)
       const failed = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected')
       if (failed.length) {
         const messages = Array.from(new Set(failed.map((result) => errorMessage(result.reason))))
@@ -265,7 +266,7 @@ function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStat
     {emptyRealMode && <div className="empty-data-banner"><CloudUpload size={18} /><div><strong>真实数据尚未接入</strong><span>当前指标为空，不会把演示数据当作实时路况。</span></div><NavLink to="/imports">导入 CSV <ArrowUpRight size={14} /></NavLink></div>}
     <section className="hero-stage hero-stage-glass" aria-busy={loading || undefined}>
       <div className="hero-copy"><div className="hero-number">{emptyRealMode ? '—' : overview ? formatNumber(overview.totalVehicles) : '—'}<span>{emptyRealMode ? '等待接入事件' : '估算辆 / 5 分钟'}</span></div><div className="hero-caption">{emptyRealMode ? '当前没有可分析车流' : `最近事件 ${overview?.dataFreshness ?? '读取中'}`}</div></div>
-      <div className="city-flow-visual" aria-hidden="true"><FluxField className="hero-flux" gratingPeriodNm={1500} lineCount={19} opacity={0.72} /></div>
+      <div className="city-flow-visual"><TrafficRibbonChart items={rankings} loading={loading} /></div>
       <div className="hero-hotspot"><div className="hotspot-heading"><h2>重点监测方向</h2><span className={`severity-pill ${emptyRealMode ? 'info' : severityForStatus(overview?.hotspot.status)}`}>{emptyRealMode ? '等待数据' : overview ? statusLabel(overview.hotspot.status) : '读取中'}</span></div><strong className="hotspot-name">{emptyRealMode ? '尚无观测' : overview?.hotspot.name ?? '—'}</strong><p>{emptyRealMode ? '接入后显示监测结果' : overview?.hotspot.zone ?? '正在读取'}</p><NavLink to="/dashboard/intersections" className="hero-link">查看监测点排行 <ArrowUpRight size={15} /></NavLink></div>
     </section>
     <section className="metric-strip">
@@ -448,6 +449,36 @@ function MetricCard({ label, value, unit, note }: { label: string; value: string
 }
 
 function PanelHeader({ title, meta, action }: { title: string; meta?: string; action?: React.ReactNode }) { return <div className="panel-header"><div><h2>{title}</h2>{meta && <span>{meta}</span>}</div>{action}</div> }
+
+function TrafficRibbonChart({ items, loading }: { items: IntersectionSummary[]; loading: boolean }) {
+  const directions = useMemo(() => items.slice(0, 6), [items])
+  const accessibleLabel = directions.map((item) => `${shortIntersectionLabel(item)}，${statusLabel(item.status)}，${item.avgSpeed.toFixed(1)} 公里每小时`).join('；')
+  return <div className="hero-ribbon-chart" role="img" aria-label={`当前方向交通状态：${accessibleLabel || '暂无可比较的观测'}`}>
+    <div className="hero-ribbon-heading"><span>当前方向状态</span><strong>{directions.length ? `${directions.length} 个方向` : loading ? '读取中' : '暂无观测'}</strong></div>
+    {directions.length ? <div className="hero-ribbon-rows">{directions.map((item) => {
+      const tension = Math.max(3, Math.min(11, item.congestionIndex / 7 + 3))
+      const y = 18
+      const path = `M 2 ${y} C 48 ${y - tension}, 88 ${y + tension}, 138 ${y} S 228 ${y - tension}, 274 ${y} S 364 ${y + tension}, 418 ${y}`
+      return <div className="hero-ribbon-row" key={item.intersectionId}>
+        <svg className={`hero-ribbon-line ${item.status}`} viewBox="0 0 420 36" preserveAspectRatio="none" aria-hidden="true">
+          <path className="hero-ribbon-lane" d="M 2 18 H 418" />
+          <path className="hero-ribbon-stroke" d={path} style={{ strokeWidth: item.status === 'critical' ? 5 : item.status === 'watch' ? 4 : 3.2 }} />
+          <circle className="hero-ribbon-node" cx="2" cy="18" r="3" />
+          <circle className="hero-ribbon-node" cx="418" cy="18" r="3" />
+        </svg>
+        <div className="hero-ribbon-meta"><strong>{shortIntersectionLabel(item)}</strong><span className={item.status}>{statusLabel(item.status)} · {item.avgSpeed.toFixed(0)} km/h</span></div>
+      </div>
+    })}</div> : <div className="hero-ribbon-empty">{loading ? '正在读取监测方向' : '暂无可比较的观测'}</div>}
+    <p>最新观测 · 每条纹带对应一个方向</p>
+  </div>
+}
+
+function shortIntersectionLabel(item: IntersectionSummary) {
+  const name = item.name.replace(/（.*?）|\(.*?\)/g, '').trim()
+  const direction = name.split(/[·•]/).pop()?.trim() || name
+  const station = item.intersectionId.split(':').slice(-2, -1)[0] ?? item.intersectionId
+  return `${station} · ${direction.replace(/方向$/, '').slice(0, 8)}`
+}
 
 function TrafficChart({ points, metric = 'vehicles', compact = false, height }: { points: Trend['points']; metric?: string; compact?: boolean; height?: number }) {
   const values = points.map((point) => point.hasData ? (metric === 'speed' ? point.avgSpeed : metric === 'congestion' ? point.congestionIndex : point.totalVehicles) : null)
