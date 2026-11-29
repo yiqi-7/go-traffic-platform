@@ -127,6 +127,17 @@ curl.exe -fsS https://key123456.online/api/admin/data-status
 
 ## 当前部署状态
 
+### 2026-11-29 区域筛选与满宽布局发布
+
+- 发布提交：`2a99fe19fe0d58ace91e88af97045efc305699d1`，GitHub `main` 与服务器发布基线一致。
+- 部署时间：2026-11-29 10:29（Asia/Shanghai）。
+- Linux 后端已安装到 `/opt/go-traffic-platform/server`，SHA-256：`D287416AF4DF41C9EC0476284C77BDD9894476F21FC185ADE1DB59B4E8E635C0`。
+- 前端静态文件已同步到 `/var/www/traffic-platform`，公开资源为 `index-8YaBdWLM.js` 和 `index-Gs4ABJHi.css`。
+- 发布前备份：`/var/backups/traffic-platform/deploy-20261129-102409`，包含旧二进制、旧前端、systemd/Nginx 配置和 SQLite 状态库副本。
+- 本次只替换交通平台后端和前端静态文件，保留服务器现有的交通源、监控画面、FFmpeg 回放配置和 Nginx WebSocket 转发；没有修改 Sub2API。
+- 公开验收：`/api/health`、`/api/dashboard/regions`、区域总览、趋势、监测点排行、告警和 `/api/traffic/weathercams` 均返回 200；监控接口验收时返回 2,271 个拍摄角度。
+- 服务状态：`go-traffic-platform`、`nginx`、`sub2api` 均为 `active`；Sub2API 主进程发布前后保持 PID `2539013`。
+
 ### 2026-11-28 监控画面云端恢复
 
 - 公网地址：`https://key123456.online/monitoring`。北京时间 13:58 完成浏览器验收。
