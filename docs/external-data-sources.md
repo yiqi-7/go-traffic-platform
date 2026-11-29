@@ -78,7 +78,7 @@ Digitraffic-User: traffic-platform-source-research
 Accept-Encoding: gzip
 ```
 
-本项目最终选择的样本站点是 Lapinjärvi 的 `23014`（Kimonkylä，TMS number 14）和 `23015`（Lapinjärvi，TMS number 15）。两站各有两个方向，并提供完整的固定 5 分钟流量/速度传感器。真实响应证据保存在 `docs/data-source-research/digitraffic-lapinjarvi-station-23014-data.json` 和 `digitraffic-lapinjarvi-station-23015-data.json`。
+路线 1 使用多个真实 TMS 站点：Lapinjärvi 的 `23014`、`23015`，Vantaa 的 `23007`、`23008`，以及 Helsinki 的 `23011`、`23131`。适配器按站点实时响应选择完整的固定方向流量/速度组合：优先使用 5 分钟窗口，站点没有完整 5 分钟组合时回退到 60 分钟窗口。每个站点的两个方向分别注册为道路监测实体。Lapinjärvi 的 5 分钟响应证据保存在 `docs/data-source-research/digitraffic-lapinjarvi-station-23014-data.json` 和 `digitraffic-lapinjarvi-station-23015-data.json`；Helsinki 证据保存在 `docs/data-source-research/digitraffic-helsinki-station-23011-data.json`。
 
 ```json
 {
@@ -91,10 +91,10 @@ Accept-Encoding: gzip
 
 ### 关键语义
 
-- `5016/5019` 是固定 5 分钟窗口的车辆通过率（`kpl/h`）。按官方传感器单位，若产品要显示窗口车辆数，应除以 12；不要把该速率直接当成 5 分钟整数计数。
-- `5022/5025` 是同一固定窗口、对应方向的平均速度（`km/h`）。
+- 固定窗口流量传感器的单位是 `kpl/h`，表示小时流率。产品显示的窗口车辆数按 `kpl/h × 窗口小时数` 换算并取整：5 分钟窗口相当于除以 12，60 分钟窗口保持原值。
+- 固定窗口速度传感器的单位是 `km/h`，必须与同方向流量传感器使用相同的窗口起止时间。
 - API 文档说明实时接口缓存约 1 分钟；官方提供 WebSocket 订阅实时数据。
-- 监测点是道路级、方向级，不是城市路口。当前应用将 `23014/23015 + direction 1/2` 注册为四个道路监测实体，并在页面显示 Lapinjärvi、方向和来源；不能把它们套成 `A-101` 等演示路口。
+- 监测点是道路级、方向级，不是城市路口。当前应用将六个生产站点的 `direction 1/2` 注册为十二个道路监测实体，并在页面显示行政区域、方向和来源；不能把它们套成 `A-101` 等演示路口。
 - `stations/{id}` 的 `collectionStatus` 必须为 `GATHERING` 才可视为正在采集；同时记录 `dataUpdatedTime` 和每个传感器的 `measuredTime`。
 
 ### 历史数据
@@ -126,4 +126,4 @@ https://tie.digitraffic.fi/api/tms/v1/history/raw/lamraw_[tmsNumber]_[yearShort]
 - `docs/data-source-research/digitraffic-instructions.html`
 - `docs/data-source-research/digitraffic-terms.txt`
 
-这些响应是接入适配器的依据，不代表已经写入本项目数据库。
+这些响应是接入适配器的依据，不代表已经写入本项目数据库。当前生产配置的第一批多区域站点为 `23014,23015,23007,23008,23011,23131`；不完整的传感器组合会使对应站点同步失败，不会伪造指标。

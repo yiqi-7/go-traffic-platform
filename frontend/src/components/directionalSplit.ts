@@ -8,7 +8,7 @@ export type DirectionalSplit = {
   windowEnd?: number
 }
 
-// Compare one cross-section in one fixed window. Never add neighboring stations.
+// Compare one cross-section in one source window. Never add neighboring stations.
 export function directionalSplits(snapshot: DigitrafficSnapshot, region = ''): DirectionalSplit[] {
   return [...(snapshot.stations ?? [])].filter((station) => !region || station.municipality.trim().toLocaleLowerCase() === region.trim().toLocaleLowerCase()).sort((a, b) => a.id - b.id).map((station) => {
     const events = (snapshot.events ?? []).filter((item) => item.stationId === station.id)
@@ -17,7 +17,7 @@ export function directionalSplits(snapshot: DigitrafficSnapshot, region = ''): D
     const pairs = firstDirection.flatMap((first) => {
       const start = Date.parse(first.windowStart)
       const end = Date.parse(first.windowEnd)
-      if (!Number.isFinite(start) || !Number.isFinite(end) || end - start !== 300_000) return []
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return []
       const second = secondDirection.find((item) => Date.parse(item.windowStart) === start && Date.parse(item.windowEnd) === end)
       return second ? [{ first, second, start, end }] : []
     }).sort((a, b) => b.end - a.end)

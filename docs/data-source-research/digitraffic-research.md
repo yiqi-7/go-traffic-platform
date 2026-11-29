@@ -4,7 +4,7 @@
 
 ## 结论
 
-Digitraffic TMS 是当前候选中最接近本项目指标模型的公开实时源：同一类道路监测点提供经纬度、方向、近 5 分钟平均速度和车辆通过率，并提供历史原始 CSV。它不是路口级源，也不提供本项目现有 `A-101` 等演示路口 ID；当前选择 Lapinjärvi 的 23014/23015，并将四个方向注册为道路监测实体。
+Digitraffic TMS 是当前候选中最接近本项目指标模型的公开实时源：同一类道路监测点提供经纬度、方向、平均速度和车辆通过率，并提供历史原始 CSV。它不是路口级源，也不提供本项目现有 `A-101` 等演示路口 ID；平台按站点实际可用的固定传感器组合注册道路监测实体。
 
 ## 真实请求证据
 
@@ -17,7 +17,7 @@ https://tie.digitraffic.fi/api/tms/v1/stations/23014\nhttps://tie.digitraffic.fi
 https://tie.digitraffic.fi/api/tms/v1/stations/23014\nhttps://tie.digitraffic.fi/api/tms/v1/stations/23015/data
 ```
 
-最终选择的样本站点：`23014`（Lapinjärvi Kimonkylä，TMS number 14）和 `23015`（Lapinjärvi，TMS number 15）。两站各有两个方向，均具备固定5分钟传感器：
+已验证并纳入第一批实时范围的站点包括：Lapinjärvi 的 `23014`、`23015`，Vantaa 的 `23007`、`23008`，以及 Helsinki 的 `23011`、`23131`。每站两个方向；Lapinjärvi 使用固定 5 分钟方向组合，其他站点当前使用完整固定 60 分钟方向组合：
 
 - 名称：`vt6_Lapinjärvi_Kimonkylä` / `vt6_Lapinjärvi`
 - 行政区域：Lapinjärvi
@@ -46,9 +46,11 @@ https://tie.digitraffic.fi/api/tms/v1/stations/23014\nhttps://tie.digitraffic.fi
 
 `5022/5025` 是同一固定 5 分钟窗口的平均速度。当前实时接口通常约 1 分钟缓存一次，服务端每分钟检查并以窗口 ID 幂等保存。
 
+部分 Helsinki/Vantaa 站点没有可配对的 5 分钟方向速度单位，平台不会把车道级流量或 `***` 单位传感器冒充为方向指标，而是回退到完整的固定 60 分钟方向组合（例如 `5054/5055` 流量和 `5056/5057` 速度）。60 分钟窗口的车辆数按 `kpl/h × 1` 计算；过期容忍度按“窗口时长 + 10 分钟”计算。
+
 ## 选择范围
 
-`stations` 返回 520 个 GeoJSON 监测点；本次选取 Lapinjärvi 23014/23015，因为两站四个方向均具备固定5分钟传感器。Helsinki/Espoo/Vantaa并未作为最终产品范围。
+`stations` 返回数百个 GeoJSON 监测点；当前第一批选择上述 6 个站点，以同时覆盖多个真实行政区域。后续站点必须先验证 `GATHERING` 状态以及两方向完整的固定流量/速度配对，再加入生产配置。
 
 ## 历史完整度
 
@@ -67,9 +69,10 @@ https://tie.digitraffic.fi/api/tms/v1/stations/23014\nhttps://tie.digitraffic.fi
 这项研究验证了公开接口、字段语义、历史下载方式和许可要求；当前线上已经接入并写入 SQLite。产品仍需保留以下边界：
 
 1. 产品实体是道路监测点方向，不是城市路口。
-2. `kpl/h` 原值展示，窗口车数为除以 12 后的估算值。
-3. 历史 CSV 次日发布；没有记录的五分钟窗口不补零。
-4. 页面保留 Fintraffic / digitraffic.fi 与 CC BY 4.0 署名。
+2. `kpl/h` 原值展示，窗口车数按实际窗口时长换算；5 分钟窗口除以 12，60 分钟窗口乘以 1。
+3. 历史 CSV 当前仍按 5 分钟窗口聚合；实时 60 分钟回退数据不会未经标注混入历史 5 分钟趋势。
+4. 历史 CSV 次日发布；没有记录的五分钟窗口不补零。
+5. 页面保留 Fintraffic / digitraffic.fi 与 CC BY 4.0 署名。
 
 
 

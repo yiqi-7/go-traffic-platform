@@ -66,8 +66,10 @@ func DigitrafficConfigFromEnv() DigitrafficConfig {
 	return cfg
 }
 
-// DigitrafficStation is a real monitoring location with geometry and the
-// four fixed five-minute sensors required for a complete directional event.
+// DigitrafficStation is a real monitoring location with geometry. Sensor IDs
+// are populated with the pair selected from the latest response; they are
+// intentionally not fixed because Digitraffic uses different sensor layouts
+// for different station families (for example 5-minute and 60-minute TMS).
 type DigitrafficStation struct {
 	ID            int     `json:"id"`
 	TMSNumber     int     `json:"tmsNumber"`
@@ -89,8 +91,9 @@ type DigitrafficStation struct {
 }
 
 // DigitrafficEvent carries the normalized event and source measurements for
-// audit. vehicleCount is an estimate because kpl/h is divided by 12 for a
-// five-minute window; the original flow rate is retained.
+// audit. FlowRateKplH is an hourly rate; VehicleCount is scaled to the actual
+// observation window and CountEstimated is true when the window is shorter
+// than one hour.
 type DigitrafficEvent struct {
 	Event          model.Event `json:"event"`
 	StationID      int         `json:"stationId"`
@@ -165,7 +168,7 @@ func (c *DigitrafficClient) Status() Status {
 	defer c.mu.RUnlock()
 	status := c.status
 	for _, event := range c.snapshot.Events {
-		if time.Since(event.WindowEnd) > 10*time.Minute {
+		if time.Since(event.WindowEnd) > digitrafficStaleAfter(event) {
 			status.Healthy = false
 			status.LastError = fmt.Sprintf("Digitraffic data is stale: window ended at %s", event.WindowEnd.UTC().Format(time.RFC3339))
 			break
@@ -199,9 +202,10 @@ func (c *DigitrafficClient) Snapshot() DigitrafficSnapshot {
 	return out
 }
 
-// Sync fetches metadata and selected station data. Only fixed 5-minute pairs
-// with matching start/end timestamps are emitted. Sliding-window values,
-// missing directions, and stale data are omitted or fail the sync.
+// Sync fetches metadata and selected station data. Complete fixed directional
+// flow/speed pairs are selected dynamically from the sensor names and units.
+// Five-minute pairs are preferred; stations that only publish a complete
+// sixty-minute pair are accepted as a fallback.
 func (c *DigitrafficClient) Sync(ctx context.Context) (DigitrafficSnapshot, error) {
 	if c == nil {
 		return DigitrafficSnapshot{}, errors.New("Digitraffic source is disabled")
@@ -220,7 +224,8 @@ func (c *DigitrafficClient) Sync(ctx context.Context) (DigitrafficSnapshot, erro
 	}
 	events := make([]DigitrafficEvent, 0, len(selected)*2)
 	var latest time.Time
-	for _, station := range selected {
+	for stationIndex := range selected {
+		station := selected[stationIndex]
 		values, updated, fetchErr := c.FetchStationData(ctx, station.ID)
 		if fetchErr != nil {
 			return c.fail(fetchErr)
@@ -232,9 +237,11 @@ func (c *DigitrafficClient) Sync(ctx context.Context) (DigitrafficSnapshot, erro
 		if len(generated) < 2 {
 			return c.fail(fmt.Errorf("Digitraffic station %d has incomplete directional pair", station.ID))
 		}
+		applyDigitrafficSensorSelection(&station, generated)
+		selected[stationIndex] = station
 		for _, event := range generated {
-			if time.Since(event.WindowEnd) > 10*time.Minute {
-				return c.fail(fmt.Errorf("Digitraffic station %d measurements are more than 10 minutes old", station.ID))
+			if time.Since(event.WindowEnd) > digitrafficStaleAfter(event) {
+				return c.fail(fmt.Errorf("Digitraffic station %d measurements are stale", station.ID))
 			}
 		}
 		events = append(events, generated...)
@@ -242,7 +249,7 @@ func (c *DigitrafficClient) Sync(ctx context.Context) (DigitrafficSnapshot, erro
 	if len(events) == 0 {
 		return c.fail(errors.New("Digitraffic source returned no complete fixed 5-minute events"))
 	}
-	if !latest.IsZero() && time.Since(latest) > 10*time.Minute {
+	if !latest.IsZero() && time.Since(latest) > digitrafficStaleAfterEvents(events) {
 		return c.fail(fmt.Errorf("Digitraffic data is stale: updated at %s", latest.UTC().Format(time.RFC3339)))
 	}
 	snapshot := DigitrafficSnapshot{Stations: selected, Events: events}
@@ -292,25 +299,13 @@ func (c *DigitrafficClient) FetchStations(ctx context.Context) ([]DigitrafficSta
 		if !strings.EqualFold(strings.TrimSpace(properties.CollectionStatus), "GATHERING") {
 			return nil, fmt.Errorf("Digitraffic station %d is not gathering data", id)
 		}
-		for _, sensorID := range []int{5016, 5019, 5022, 5025} {
-			present := false
-			for _, advertised := range properties.Sensors {
-				if sensorID == advertised {
-					present = true
-					break
-				}
-			}
-			if !present {
-				return nil, fmt.Errorf("Digitraffic station %d does not provide all fixed 5-minute flow and speed sensors", id)
-			}
-		}
+		// Sensor IDs are selected from the live data response below. Metadata
+		// only advertises IDs and cannot tell us which family is complete.
 		stations = append(stations, DigitrafficStation{
 			ID: properties.ID, TMSNumber: properties.TMSNumber, ExternalID: "digitraffic-tms:" + strconv.Itoa(properties.ID), Name: properties.Name,
 			Municipality: properties.Municipality, RoadNumber: properties.RoadAddress.RoadNumber,
 			Latitude: coordinates[1], Longitude: coordinates[0], Bearing: properties.Bearing,
 			Direction1: properties.Direction1Municipality, Direction2: properties.Direction2Municipality,
-			FlowSensor1: DigitrafficFlowSensor1, FlowSensor2: DigitrafficFlowSensor2,
-			SpeedSensor1: DigitrafficSpeedSensor1, SpeedSensor2: DigitrafficSpeedSensor2,
 			Intersection1: digitrafficIntersectionID(c.cfg.SourceName, properties.ID, 1),
 			Intersection2: digitrafficIntersectionID(c.cfg.SourceName, properties.ID, 2),
 		})
@@ -331,7 +326,7 @@ func (c *DigitrafficClient) FetchStationData(ctx context.Context, stationID int)
 	if raw.ID != stationID {
 		return nil, time.Time{}, fmt.Errorf("Digitraffic station %d data has a mismatched station id", stationID)
 	}
-	updated, err := time.Parse(time.RFC3339, raw.DataUpdatedTime)
+	updated, err := parseDigitrafficTime(raw.DataUpdatedTime)
 	if err != nil {
 		return nil, time.Time{}, fmt.Errorf("Digitraffic station %d has invalid update time", stationID)
 	}
@@ -377,62 +372,234 @@ func selectDigitrafficStations(stations []DigitrafficStation, cfg DigitrafficCon
 		if cfg.Municipality != "" && !strings.EqualFold(strings.TrimSpace(cfg.Municipality), strings.TrimSpace(station.Municipality)) {
 			continue
 		}
-		if !stationHasCompleteSensors(station) {
-			continue
-		}
 		selected = append(selected, station)
 	}
 	return selected
 }
 
-func stationHasCompleteSensors(station DigitrafficStation) bool {
-	return station.FlowSensor1 > 0 && station.FlowSensor2 > 0 && station.SpeedSensor1 > 0 && station.SpeedSensor2 > 0
-}
-
 func buildDigitrafficEvents(station DigitrafficStation, values []digitrafficSensorValue, sourceName string) []DigitrafficEvent {
-	byID := make(map[int][]digitrafficSensorValue)
+	// A station can advertise several sensor families. Build all complete
+	// fixed directional pairs, then retain the best (5-minute before
+	// 60-minute) pair for each direction.
+	type measurement struct {
+		value digitrafficSensorValue
+		start time.Time
+		end   time.Time
+		dir   int
+		fixed bool
+	}
+	flows := make([]measurement, 0)
+	speeds := make([]measurement, 0)
 	for _, value := range values {
-		if value.Value < 0 || (value.Unit != "kpl/h" && value.Unit != "km/h") {
+		if value.StationID != station.ID || value.Value < 0 || (value.Unit != "kpl/h" && value.Unit != "km/h") {
 			continue
 		}
-		byID[value.ID] = append(byID[value.ID], value)
+		if value.TimeWindowStart == "" || value.TimeWindowEnd == "" {
+			continue
+		}
+		start, startErr := parseDigitrafficTime(value.TimeWindowStart)
+		end, endErr := parseDigitrafficTime(value.TimeWindowEnd)
+		if startErr != nil || endErr != nil || !end.After(start) || end.After(time.Now().UTC().Add(time.Minute)) {
+			continue
+		}
+		name := strings.ToUpper(strings.TrimSpace(value.Name))
+		// Sliding-window sensors normally have no timestamps, but reject them
+		// explicitly when a source includes both timestamped families.
+		if strings.Contains(name, "LIUKUVA") {
+			continue
+		}
+		dir := digitrafficSensorDirection(name)
+		if dir == 0 {
+			dir = legacyDigitrafficSensorDirection(value.ID)
+		}
+		if dir == 0 {
+			continue
+		}
+		m := measurement{value: value, start: start.UTC(), end: end.UTC(), dir: dir, fixed: name == "" || strings.Contains(name, "KIINTEA")}
+		if value.Unit == "kpl/h" && (name == "" || strings.Contains(name, "OHITUKSET")) {
+			flows = append(flows, m)
+		}
+		if value.Unit == "km/h" && (name == "" || strings.Contains(name, "KESKINOPEUS")) {
+			speeds = append(speeds, m)
+		}
 	}
-	events := make([]DigitrafficEvent, 0, 2)
-	for index, sensorIDs := range [][2]int{{station.FlowSensor1, station.SpeedSensor1}, {station.FlowSensor2, station.SpeedSensor2}} {
-		direction := index + 1
-		for _, flow := range byID[sensorIDs[0]] {
-			if flow.TimeWindowStart == "" || flow.TimeWindowEnd == "" || flow.Unit != "kpl/h" || flow.StationID != station.ID {
+	type pair struct {
+		flow, speed measurement
+	}
+	type windowKey struct {
+		start int64
+		end   int64
+	}
+	windows := make(map[windowKey]map[int]pair)
+	for _, flow := range flows {
+		window := flow.end.Sub(flow.start)
+		if window != 5*time.Minute && window != time.Hour {
+			continue
+		}
+		if !flow.fixed {
+			continue
+		}
+		for _, speed := range speeds {
+			if speed.dir != flow.dir || !speed.start.Equal(flow.start) || !speed.end.Equal(flow.end) {
 				continue
 			}
-			start, startErr := time.Parse(time.RFC3339, flow.TimeWindowStart)
-			end, endErr := time.Parse(time.RFC3339, flow.TimeWindowEnd)
-			if startErr != nil || endErr != nil || end.Sub(start) != 5*time.Minute || !start.Equal(start.Truncate(5*time.Minute)) || end.After(time.Now().UTC().Add(time.Minute)) {
+			if !speed.fixed {
 				continue
 			}
-			for _, speed := range byID[sensorIDs[1]] {
-				if speed.TimeWindowStart != flow.TimeWindowStart || speed.TimeWindowEnd != flow.TimeWindowEnd || speed.Unit != "km/h" || speed.StationID != station.ID {
-					continue
-				}
-				intersection := station.Intersection1
-				if direction == 2 {
-					intersection = station.Intersection2
-				}
-				count := int(math.Round(flow.Value / 12))
-				id := fmt.Sprintf("%s:%d:%d:%d", sourceName, station.ID, direction, start.Unix())
-				events = append(events, DigitrafficEvent{
-					Event:     model.Event{ID: id, IntersectionID: intersection, EventTime: start.UTC(), VehicleCount: count, AvgSpeed: speed.Value, Source: sourceName},
-					StationID: station.ID, Direction: direction, FlowRateKplH: flow.Value, CountEstimated: true,
-					WindowStart: start.UTC(), WindowEnd: end.UTC(), FlowSensorID: flow.ID, SpeedSensorID: speed.ID,
-				})
-				break
+			key := windowKey{start: flow.start.Unix(), end: flow.end.Unix()}
+			byDirection := windows[key]
+			if byDirection == nil {
+				byDirection = make(map[int]pair)
+				windows[key] = byDirection
+			}
+			current, ok := byDirection[flow.dir]
+			if !ok || flow.value.ID < current.flow.value.ID {
+				byDirection[flow.dir] = pair{flow: flow, speed: speed}
 			}
 		}
+	}
+	var selectedKey windowKey
+	selectedPriority := 99
+	selectedStart := int64(0)
+	for key, byDirection := range windows {
+		if len(byDirection) < 2 {
+			continue
+		}
+		window := time.Duration(key.end-key.start) * time.Second
+		priority := 2
+		if window == 5*time.Minute {
+			priority = 0
+		} else if window == time.Hour {
+			priority = 1
+		}
+		if priority < selectedPriority || (priority == selectedPriority && key.start > selectedStart) {
+			selectedKey = key
+			selectedPriority = priority
+			selectedStart = key.start
+		}
+	}
+	best := windows[selectedKey]
+	if len(best) < 2 {
+		return nil
+	}
+	events := make([]DigitrafficEvent, 0, 2)
+	for direction := 1; direction <= 2; direction++ {
+		candidate, ok := best[direction]
+		if !ok {
+			continue
+		}
+		flow, speed := candidate.flow, candidate.speed
+		window := flow.end.Sub(flow.start)
+		count := int(math.Round(flow.value.Value * window.Hours()))
+		intersection := station.Intersection1
+		if direction == 2 {
+			intersection = station.Intersection2
+		}
+		// Preserve the deployed five-minute ID format for backwards-compatible
+		// idempotence. Longer windows append their duration so a five-minute and
+		// sixty-minute observation that share a start timestamp cannot collide.
+		id := digitrafficEventID(sourceName, station.ID, direction, flow.start, window)
+		events = append(events, DigitrafficEvent{
+			Event:     model.Event{ID: id, IntersectionID: intersection, EventTime: flow.start, VehicleCount: count, AvgSpeed: speed.value.Value, Source: sourceName},
+			StationID: station.ID, Direction: direction, FlowRateKplH: flow.value.Value,
+			CountEstimated: window != time.Hour, WindowStart: flow.start, WindowEnd: flow.end,
+			FlowSensorID: flow.value.ID, SpeedSensorID: speed.value.ID,
+		})
 	}
 	return events
 }
 
+func digitrafficEventID(sourceName string, stationID, direction int, start time.Time, window time.Duration) string {
+	base := fmt.Sprintf("%s:%d:%d:%d", sourceName, stationID, direction, start.Unix())
+	if window == 5*time.Minute {
+		return base
+	}
+	return fmt.Sprintf("%s:%d", base, int64(window/time.Second))
+}
+
+func digitrafficSensorDirection(name string) int {
+	if strings.Contains(name, "SUUNTA1") {
+		return 1
+	}
+	if strings.Contains(name, "SUUNTA2") {
+		return 2
+	}
+	return 0
+}
+
+func legacyDigitrafficSensorDirection(id int) int {
+	switch id {
+	case DigitrafficFlowSensor1, DigitrafficSpeedSensor1:
+		return 1
+	case DigitrafficFlowSensor2, DigitrafficSpeedSensor2:
+		return 2
+	default:
+		return 0
+	}
+}
+
+func applyDigitrafficSensorSelection(station *DigitrafficStation, events []DigitrafficEvent) {
+	if station == nil {
+		return
+	}
+	for _, event := range events {
+		switch event.Direction {
+		case 1:
+			station.FlowSensor1, station.SpeedSensor1 = event.FlowSensorID, event.SpeedSensorID
+		case 2:
+			station.FlowSensor2, station.SpeedSensor2 = event.FlowSensorID, event.SpeedSensorID
+		}
+	}
+}
+
+// digitrafficStaleAfter keeps a source healthy for the duration of the
+// observation window plus a ten-minute publication grace period. A 60-minute
+// fixed window can therefore be published up to 70 minutes after its end,
+// while a five-minute window retains a 15-minute allowance.
+func digitrafficStaleAfter(event DigitrafficEvent) time.Duration {
+	window := event.WindowEnd.Sub(event.WindowStart)
+	if window < 0 {
+		window = 0
+	}
+	return window + 10*time.Minute
+}
+
+func digitrafficStaleAfterEvents(events []DigitrafficEvent) time.Duration {
+	allowance := 10 * time.Minute
+	for _, event := range events {
+		if current := digitrafficStaleAfter(event); current > allowance {
+			allowance = current
+		}
+	}
+	return allowance
+}
+
 func digitrafficIntersectionID(sourceName string, stationID, direction int) string {
 	return fmt.Sprintf("%s:%d:%d", sourceName, stationID, direction)
+}
+
+// parseDigitrafficTime accepts both the RFC3339 form used by newer TMS
+// responses and the legacy Finnish local timestamp form still returned by
+// some station endpoints. Values without an explicit offset are interpreted
+// in the Europe/Helsinki timezone before being normalized to UTC.
+func parseDigitrafficTime(raw string) (time.Time, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, errors.New("empty timestamp")
+	}
+	if parsed, err := time.Parse(time.RFC3339, raw); err == nil {
+		return parsed.UTC(), nil
+	}
+	location, err := time.LoadLocation("Europe/Helsinki")
+	if err != nil {
+		location = time.UTC
+	}
+	for _, layout := range []string{"2006-01-02 15:04:05", "01/02/2006 15:04:05", "2006-01-02T15:04:05"} {
+		if parsed, err := time.ParseInLocation(layout, raw, location); err == nil {
+			return parsed.UTC(), nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("unsupported timestamp %q", raw)
 }
 
 func validateDigitrafficURL(raw string) error {

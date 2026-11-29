@@ -245,7 +245,7 @@ func newHandlerWithWeathercamReplaySources(s *store.Store, cameras *source.Camer
 			return
 		}
 		refreshSourceStatus()
-		respond(w, r, http.StatusOK, "success", map[string]any{"status": digitraffic.Status(), "snapshot": digitraffic.Snapshot(), "semantics": "Fintraffic / digitraffic.fi，CC BY 4.0。固定5分钟车辆数由官方流率（辆/小时）÷12折算并取整；速度单位km/h；平台拥堵分数由规则推算，非官方指数。"})
+		respond(w, r, http.StatusOK, "success", map[string]any{"status": digitraffic.Status(), "snapshot": digitraffic.Snapshot(), "semantics": "Fintraffic / digitraffic.fi，CC BY 4.0。窗口车辆数按官方流率（辆/小时）乘以实际观测窗口时长（小时）换算并取整；速度单位 km/h；平台拥堵分数由规则推算，非官方指数。"})
 	})
 	if serveFrontend(mux) == "" {
 		mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {

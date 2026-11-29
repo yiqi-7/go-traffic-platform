@@ -96,6 +96,79 @@ func TestDigitrafficSyncPreservesUnitsDirectionsAndStableWindowIDs(t *testing.T)
 	}
 }
 
+func TestBuildDigitrafficEventsFallsBackToSixtyMinuteFixedDirectionalPair(t *testing.T) {
+	station := DigitrafficStation{
+		ID: 23011, Intersection1: "digitraffic-helsinki:23011:1", Intersection2: "digitraffic-helsinki:23011:2",
+	}
+	start := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour)
+	end := start.Add(time.Hour)
+	values := []digitrafficSensorValue{
+		{ID: 5054, StationID: 23011, Name: "OHITUKSET_60MIN_KIINTEA_SUUNTA1", Unit: "kpl/h", Value: 1657, TimeWindowStart: start.Format(time.RFC3339), TimeWindowEnd: end.Format(time.RFC3339)},
+		{ID: 5055, StationID: 23011, Name: "OHITUKSET_60MIN_KIINTEA_SUUNTA2", Unit: "kpl/h", Value: 1319, TimeWindowStart: start.Format(time.RFC3339), TimeWindowEnd: end.Format(time.RFC3339)},
+		{ID: 5056, StationID: 23011, Name: "KESKINOPEUS_60MIN_KIINTEA_SUUNTA1", Unit: "km/h", Value: 50, TimeWindowStart: start.Format(time.RFC3339), TimeWindowEnd: end.Format(time.RFC3339)},
+		{ID: 5057, StationID: 23011, Name: "KESKINOPEUS_60MIN_KIINTEA_SUUNTA2", Unit: "km/h", Value: 59, TimeWindowStart: start.Format(time.RFC3339), TimeWindowEnd: end.Format(time.RFC3339)},
+	}
+	events := buildDigitrafficEvents(station, values, "digitraffic-helsinki")
+	if len(events) != 2 {
+		t.Fatalf("expected two directional events, got %d: %+v", len(events), events)
+	}
+	if events[0].Event.VehicleCount != 1657 || events[1].Event.VehicleCount != 1319 {
+		t.Fatalf("hourly rate must equal one-hour count: %+v", events)
+	}
+	if events[0].CountEstimated || events[1].CountEstimated || events[0].WindowEnd.Sub(events[0].WindowStart) != time.Hour {
+		t.Fatalf("unexpected one-hour window semantics: %+v", events)
+	}
+	if events[0].FlowSensorID != 5054 || events[1].SpeedSensorID != 5057 {
+		t.Fatalf("wrong dynamic sensor selection: %+v", events)
+	}
+	if !strings.HasSuffix(events[0].Event.ID, ":3600") {
+		t.Fatalf("longer window ID must include duration: %+v", events[0].Event)
+	}
+}
+
+func TestDigitrafficEventIDKeepsFiveMinuteCompatibilityAndSeparatesWindows(t *testing.T) {
+	start := time.Date(2026, 11, 29, 11, 0, 0, 0, time.UTC)
+	five := digitrafficEventID("source", 23011, 1, start, 5*time.Minute)
+	hour := digitrafficEventID("source", 23011, 1, start, time.Hour)
+	if five != "source:23011:1:"+fmt.Sprint(start.Unix()) || hour == five || !strings.HasSuffix(hour, ":3600") {
+		t.Fatalf("unexpected window IDs: five=%s hour=%s", five, hour)
+	}
+}
+
+func TestParseDigitrafficTimeSupportsFinnishLocalAndRFC3339Forms(t *testing.T) {
+	local, err := parseDigitrafficTime("2026-11-29 11:45:34")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := local.Format(time.RFC3339); got != "2026-11-29T09:45:34Z" {
+		t.Fatalf("Finnish local timestamp was not converted to UTC: %s", got)
+	}
+	rfc, err := parseDigitrafficTime("2026-11-29T09:45:34Z")
+	if err != nil || !rfc.Equal(local) {
+		t.Fatalf("RFC3339 timestamp mismatch: local=%s rfc=%s err=%v", local, rfc, err)
+	}
+}
+
+func TestBuildDigitrafficEventsPrefersFiveMinutePair(t *testing.T) {
+	station := DigitrafficStation{ID: 23011, Intersection1: "a", Intersection2: "b"}
+	start5 := time.Now().UTC().Truncate(5 * time.Minute).Add(-5 * time.Minute)
+	start60 := start5.Add(-time.Hour)
+	values := []digitrafficSensorValue{
+		{ID: 5064, StationID: 23011, Name: "OHITUKSET_5MIN_KIINTEA_SUUNTA1_MS1", Unit: "kpl/h", Value: 120, TimeWindowStart: start5.Format(time.RFC3339), TimeWindowEnd: start5.Add(5 * time.Minute).Format(time.RFC3339)},
+		{ID: 5068, StationID: 23011, Name: "OHITUKSET_5MIN_KIINTEA_SUUNTA2_MS2", Unit: "kpl/h", Value: 72, TimeWindowStart: start5.Format(time.RFC3339), TimeWindowEnd: start5.Add(5 * time.Minute).Format(time.RFC3339)},
+		{ID: 5054, StationID: 23011, Name: "OHITUKSET_60MIN_KIINTEA_SUUNTA1", Unit: "kpl/h", Value: 1657, TimeWindowStart: start60.Format(time.RFC3339), TimeWindowEnd: start60.Add(time.Hour).Format(time.RFC3339)},
+		{ID: 5055, StationID: 23011, Name: "OHITUKSET_60MIN_KIINTEA_SUUNTA2", Unit: "kpl/h", Value: 1319, TimeWindowStart: start60.Format(time.RFC3339), TimeWindowEnd: start60.Add(time.Hour).Format(time.RFC3339)},
+		{ID: 5122, StationID: 23011, Name: "KESKINOPEUS_5MIN_KIINTEA_SUUNTA1", Unit: "km/h", Value: 52, TimeWindowStart: start5.Format(time.RFC3339), TimeWindowEnd: start5.Add(5 * time.Minute).Format(time.RFC3339)},
+		{ID: 5125, StationID: 23011, Name: "KESKINOPEUS_5MIN_KIINTEA_SUUNTA2", Unit: "km/h", Value: 61, TimeWindowStart: start5.Format(time.RFC3339), TimeWindowEnd: start5.Add(5 * time.Minute).Format(time.RFC3339)},
+		{ID: 5056, StationID: 23011, Name: "KESKINOPEUS_60MIN_KIINTEA_SUUNTA1", Unit: "km/h", Value: 50, TimeWindowStart: start60.Format(time.RFC3339), TimeWindowEnd: start60.Add(time.Hour).Format(time.RFC3339)},
+		{ID: 5057, StationID: 23011, Name: "KESKINOPEUS_60MIN_KIINTEA_SUUNTA2", Unit: "km/h", Value: 59, TimeWindowStart: start60.Format(time.RFC3339), TimeWindowEnd: start60.Add(time.Hour).Format(time.RFC3339)},
+	}
+	events := buildDigitrafficEvents(station, values, "test")
+	if len(events) != 2 || events[0].WindowEnd.Sub(events[0].WindowStart) != 5*time.Minute || events[0].Event.VehicleCount != 10 {
+		t.Fatalf("five-minute pair must be preferred: %+v", events)
+	}
+}
+
 func TestDigitrafficStaleStatusRetainsSnapshotAndRecordsResults(t *testing.T) {
 	client, closeServer := digitrafficFixture(t, nil)
 	defer closeServer()
@@ -104,7 +177,8 @@ func TestDigitrafficStaleStatusRetainsSnapshotAndRecordsResults(t *testing.T) {
 	}
 	client.RecordSyncResult(1, 2, 3)
 	client.mu.Lock()
-	client.snapshot.Events[0].WindowEnd = time.Now().UTC().Add(-11 * time.Minute)
+	client.snapshot.Events[0].WindowStart = time.Now().UTC().Add(-31 * time.Minute)
+	client.snapshot.Events[0].WindowEnd = time.Now().UTC().Add(-26 * time.Minute)
 	client.mu.Unlock()
 	status := client.Status()
 	if status.Healthy || !strings.Contains(status.LastError, "stale") || status.RecordsInserted != 1 || status.RecordsDuplicate != 2 || status.RecordsRejected != 3 {
@@ -112,6 +186,28 @@ func TestDigitrafficStaleStatusRetainsSnapshotAndRecordsResults(t *testing.T) {
 	}
 	if len(client.Snapshot().Events) != 2 {
 		t.Fatal("last snapshot must be retained")
+	}
+}
+
+func TestDigitrafficSixtyMinuteWindowStaleAllowance(t *testing.T) {
+	client, closeServer := digitrafficFixture(t, nil)
+	defer closeServer()
+	if _, err := client.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	client.mu.Lock()
+	client.snapshot.Events[0].WindowStart = now.Add(-90 * time.Minute)
+	client.snapshot.Events[0].WindowEnd = now.Add(-30 * time.Minute)
+	client.mu.Unlock()
+	if status := client.Status(); !status.Healthy {
+		t.Fatalf("one-hour window should tolerate 30 minutes after end: %+v", status)
+	}
+	client.mu.Lock()
+	client.snapshot.Events[0].WindowEnd = now.Add(-71 * time.Minute)
+	client.mu.Unlock()
+	if status := client.Status(); status.Healthy || !strings.Contains(status.LastError, "stale") {
+		t.Fatalf("one-hour window should expire after 70 minutes: %+v", status)
 	}
 }
 

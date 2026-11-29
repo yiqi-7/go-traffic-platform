@@ -12,7 +12,7 @@ export function DirectionalBalance({ refreshKey, source, region = '' }: { refres
   const [data, setData] = useState<DigitrafficTraffic | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
-  const supported = source === 'digitraffic-lapinjarvi'
+  const supported = Boolean(source && (source.toLocaleLowerCase().startsWith('digitraffic-') || source.toLocaleLowerCase().includes('digitraffic')))
 
   useEffect(() => {
     let current = true
@@ -27,7 +27,7 @@ export function DirectionalBalance({ refreshKey, source, region = '' }: { refres
 
   const rows = supported && data ? directionalSplits(data.snapshot, region) : []
   const now = Date.now()
-  const expired = rows.some((row) => row.windowEnd !== undefined && now - row.windowEnd > 600_000)
+  const expired = rows.some((row) => row.windowStart !== undefined && row.windowEnd !== undefined && now - row.windowEnd > Math.max(300_000, row.windowEnd - row.windowStart) + 600_000)
   const future = rows.some((row) => row.windowEnd !== undefined && row.windowEnd > now + 60_000)
   const unavailable = failed || Boolean(data?.status.lastError) || Boolean(data && !data.status.healthy)
   const commonWindow = rows.length > 0 && rows[0].windowStart !== undefined && rows.every((row) => row.windowStart === rows[0].windowStart && row.windowEnd === rows[0].windowEnd)

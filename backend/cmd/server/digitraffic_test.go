@@ -91,7 +91,7 @@ func TestDigitrafficSyncAndPublicAPIPreserveProvenanceAndIdempotence(t *testing.
 	if err := json.Unmarshal(providerResponse.Data, &provider); err != nil {
 		t.Fatal(err)
 	}
-	if len(provider.Snapshot.Stations) != 2 || len(provider.Snapshot.Events) != 4 || !strings.Contains(provider.Semantics, "÷12") || provider.Snapshot.Stations[0].TMSNumber != 14 {
+	if len(provider.Snapshot.Stations) != 2 || len(provider.Snapshot.Events) != 4 || !strings.Contains(provider.Semantics, "实际观测窗口") || provider.Snapshot.Stations[0].TMSNumber != 14 {
 		t.Fatalf("provider API lost metadata/semantics: %s", providerResponse.Data)
 	}
 	for _, item := range provider.Snapshot.Events {

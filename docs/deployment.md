@@ -175,9 +175,9 @@ curl.exe -fsS https://key123456.online/api/admin/data-status
 | --- | --- |
 | 部署主机 | `VM-0-7-ubuntu` / `43.172.91.67` |
 | 公开域名 | `https://key123456.online/` |
-| 数据范围 | 芬兰 Lapinjärvi，TMS 站点 `23014` / `23015`，共四个道路方向 |
-| 当前指标源 | `digitraffic-lapinjarvi`；平台演示数据已停产，历史演示记录保留但不参与当前看板 |
-| 实时窗口 | Fintraffic 固定 5 分钟窗口；每 1 分钟轮询，流率单位 `kpl/h` 除以 12 后作为估算车辆数 |
+| 数据范围 | 芬兰 Lapinjärvi、Vantaa、Helsinki，TMS 站点 `23014,23015,23007,23008,23011,23131`，共十二个道路方向 |
+| 当前指标源 | `digitraffic-lapinjarvi`（Fintraffic / Digitraffic 多站点适配器）；平台演示数据已停产，历史演示记录保留但不参与当前看板 |
+| 实时窗口 | 5 分钟固定窗口优先，缺少完整 5 分钟组合的站点使用 60 分钟固定窗口；每 1 分钟轮询，窗口车辆数按 `kpl/h × 窗口小时数` 换算 |
 | 历史窗口 | 官方 raw CSV 按有效单车记录聚合；无记录的窗口不补零 |
 | 状态库 | `/var/lib/go-traffic-platform/state.db`，SQLite 持久化 |
 | 本次二进制 SHA-256 | `E977593CDF51A37790574F974F55D021753A1891B74A883EAA20FDFBDA3A391B` |

@@ -154,7 +154,7 @@ func (c *DigitrafficHistoryClient) FetchDay(ctx context.Context, station Digitra
 		if intersection == "" {
 			intersection = digitrafficIntersectionID(c.cfg.SourceName, station.ID, k.direction)
 		}
-		event := model.Event{ID: fmt.Sprintf("%s:%d:%d:%d", c.cfg.SourceName, station.ID, k.direction, k.start.Unix()), IntersectionID: intersection, EventTime: k.start, VehicleCount: b.count, AvgSpeed: b.speedSum / float64(b.count), Source: c.cfg.SourceName}
+		event := model.Event{ID: digitrafficEventID(c.cfg.SourceName, station.ID, k.direction, k.start, 5*time.Minute), IntersectionID: intersection, EventTime: k.start, VehicleCount: b.count, AvgSpeed: b.speedSum / float64(b.count), Source: c.cfg.SourceName}
 		result.Events = append(result.Events, DigitrafficEvent{Event: event, StationID: station.ID, Direction: k.direction, FlowRateKplH: float64(b.count * 12), CountEstimated: false, WindowStart: k.start, WindowEnd: k.start.Add(5 * time.Minute)})
 	}
 	sort.Slice(result.Events, func(i, j int) bool {

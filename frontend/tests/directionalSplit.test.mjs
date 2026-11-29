@@ -49,9 +49,9 @@ test('invalid flow values are not silently counted as zero', () => {
   }
 })
 
-test('invalid timestamps and non-five-minute windows are not comparable', () => {
-  for (const windowEnd of ['invalid', new Date(base + 600_000).toISOString()]) {
-    const events = [event(23014, 1, 5), event(23014, 2, 4)].map((item) => ({ ...item, windowEnd }))
-    assert.equal(directionalSplits(snapshot(events))[0].state, 'missing')
-  }
+test('invalid timestamps are not comparable, while longer source windows remain valid', () => {
+  const invalid = [event(23014, 1, 5), event(23014, 2, 4)].map((item) => ({ ...item, windowEnd: 'invalid' }))
+  assert.equal(directionalSplits(snapshot(invalid))[0].state, 'missing')
+  const hourly = [event(23014, 1, 5), event(23014, 2, 4)].map((item) => ({ ...item, windowEnd: new Date(base + 3_600_000).toISOString() }))
+  assert.equal(directionalSplits(snapshot(hourly))[0].firstPercent, 5 / 9 * 100)
 })
