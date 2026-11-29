@@ -134,6 +134,8 @@ intersection_id,event_time,vehicle_count,avg_speed,source
 
 ### `GET /api/dashboard/regions`
 
+返回交通指标支持的区域列表。该列表只来自当前指标监测点的 `Intersection.Zone`，不包含摄像头元数据中的城市或行政区；监控画面使用自己的摄像头区域筛选。
+
 返回当前可用的监控区域列表。区域来自当前交通指标监测点；已启用监控源时，也会合并摄像头的行政区域。返回格式为 `{ "regions": ["区域名"] }`。
 
 ### `GET /api/dashboard/overview`

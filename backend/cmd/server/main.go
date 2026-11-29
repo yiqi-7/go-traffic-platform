@@ -361,14 +361,6 @@ func newHandlerWithWeathercamReplaySources(s *store.Store, cameras *source.Camer
 		for _, value := range s.Regions() {
 			addRegion(value)
 		}
-		if weathercam != nil {
-			for _, camera := range weathercam.Snapshot().Cameras {
-				addRegion(camera.Municipality)
-				if strings.TrimSpace(camera.Municipality) == "" {
-					addRegion(camera.Region)
-				}
-			}
-		}
 		sort.Strings(regions)
 		respond(w, r, http.StatusOK, "success", map[string]any{"regions": regions})
 	})
