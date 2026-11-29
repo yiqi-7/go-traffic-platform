@@ -127,6 +127,20 @@ curl.exe -fsS https://key123456.online/api/admin/data-status
 
 ## 当前部署状态
 
+### 2026-11-29 交通区域与摄像头区域筛选修复
+
+- 发布提交：`ce9f10e4e0a867806b7470de8653402b33a8e4fd`。
+- 部署时间：2026-11-29 18:37（Asia/Shanghai）。
+- 修复 `/api/dashboard/regions` 混入摄像头城市的问题；公网接口现在只返回当前交通指标区域 `Lapinjärvi`。
+- 监控页的区域筛选改为局部摄像头筛选，不再修改全局交通区域或写入交通区域的 `localStorage`。
+- 前端会自动清理旧版本保存的 Helsinki、Kouvola 等摄像头区域，避免总览、趋势、排行和告警被无数据区域筛空。
+- 无指标区域会显示明确的空数据提示，保留监控页按摄像头区域查看画面的入口。
+- Linux 后端 SHA-256：`1D4C95C5390C9CEB8BD81D9A0504B4018919441EC16F083FA4A764C1109C7AE9`。
+- 前端公开资源：`index-BDeCHNUN.js`、`index-Gs4ABJHi.css`。
+- 发布前备份：`/var/backups/traffic-platform/region-fix-20261129-183737`。
+- 线上验收：`Lapinjärvi` 总览有数据，Helsinki/Kouvola 返回明确的空指标结果；监控接口仍返回 2,271 个拍摄角度，WebSocket 可收到 JPEG 帧。
+- `go-traffic-platform`、`nginx`、`sub2api` 均为 `active`；Sub2API 主进程仍为 PID `2539013`。
+
 ### 2026-11-29 区域筛选与满宽布局发布
 
 - 发布提交：`2a99fe19fe0d58ace91e88af97045efc305699d1`，GitHub `main` 与服务器发布基线一致。
