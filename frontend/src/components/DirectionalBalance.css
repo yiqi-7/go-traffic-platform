@@ -8,7 +8,7 @@
   background: var(--foil-panel-raised, #1c1b23);
 }
 .direction-balance h2 { margin: 0 0 22px; font-size: 15px; font-weight: 500; line-height: 1.5; }
-.direction-balance-list { display: grid; gap: 22px; margin: 0; padding: 0; list-style: none; }
+.direction-balance-list { display: grid; gap: 22px; max-height: 240px; overflow-y: auto; margin: 0; padding: 0 8px 0 0; list-style: none; scrollbar-width: thin; }
 .direction-balance-station { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; color: var(--foil-secondary); font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .direction-balance-station time { font-size: 11px; }
 .direction-balance-labels { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px; }

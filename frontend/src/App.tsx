@@ -38,7 +38,7 @@ import { DirectionalBalance } from './components/DirectionalBalance'
 import { SpotlightCard } from './components/SpotlightCard'
 import { DataSourcesPage } from './components/DataSourcesPage'
 import { MonitoringPage } from './components/MonitoringPage'
-import { createTimeline, stagger } from 'animejs'
+import { createTimeline } from 'animejs'
 import { ThemeContext, themeStorageKey, readStoredTheme, useTheme, type ThemeMode } from './theme'
 
 const navItems = [
@@ -76,7 +76,10 @@ function Shell() {
   const [announcement, setAnnouncement] = useState('')
   const [dataStatus, setDataStatus] = useState<DataStatus | null>(null)
   const [regions, setRegions] = useState<string[]>([])
-  const [region, setRegionState] = useState(() => window.localStorage.getItem('traffic-platform-region') ?? '')
+  const [region, setRegionState] = useState(() => {
+    try { return window.localStorage.getItem('traffic-platform-region') ?? '' }
+    catch { return '' }
+  })
   const [theme, setThemeState] = useState<ThemeMode>(readStoredTheme)
   const [statusError, setStatusError] = useState(false)
   const sidebarRef = useRef<HTMLElement>(null)
@@ -101,8 +104,12 @@ function Shell() {
 
   const setRegion = (value: string) => {
     setRegionState(value)
-    if (value) window.localStorage.setItem('traffic-platform-region', value)
-    else window.localStorage.removeItem('traffic-platform-region')
+    try {
+      if (value) window.localStorage.setItem('traffic-platform-region', value)
+      else window.localStorage.removeItem('traffic-platform-region')
+    } catch {
+      // Filtering still works for this session when storage is unavailable.
+    }
   }
 
   const setTheme = (value: ThemeMode) => {
@@ -117,7 +124,7 @@ function Shell() {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f4f1ea' : '#0c0b10')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f8fafc' : '#0c0b10')
   }, [theme])
 
   // The persisted value may have been written by an older monitoring-page
@@ -213,8 +220,8 @@ function Shell() {
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
-    const intro = createTimeline({ defaults: { ease: 'out(4)', duration: 620 } })
-    intro.add('.page-wrap > *', { opacity: [0, 1], y: [14, 0] }, stagger(65))
+    const intro = createTimeline({ defaults: { ease: 'out(4)', duration: 160 } })
+    intro.add('.page-wrap > *', { opacity: [0, 1], y: [4, 0] }, 0)
     return () => { intro.cancel() }
   }, [location.pathname])
 
@@ -519,8 +526,8 @@ function TrafficChart({ points, metric = 'vehicles', unit, compact = false, heig
   const option = useMemo(() => {
     const span = points.length > 1 ? Date.parse(points[points.length - 1].timestamp) - Date.parse(points[0].timestamp) : 0
     const labels = points.map((point) => trendAxisLabel(point.timestamp, span))
-    const palette = theme === 'light' ? { tooltip: '#fffdf8', border: '#c9c3d0', text: '#25232b', axis: '#7a7484', split: '#ddd8d1', line: '#6d6678', area: 'rgba(109,102,120,.16)' } : { tooltip: '#222128', border: '#696873', text: '#f3f2f7', axis: '#504d5b', split: '#383540', line: '#cfccd9', area: 'rgba(207,204,217,.14)' }
-    return { animationDuration: 700, grid: { left: compact ? 8 : 12, right: 16, top: 20, bottom: 12, containLabel: true }, tooltip: { trigger: 'axis', backgroundColor: palette.tooltip, borderColor: palette.border, textStyle: { color: palette.text }, valueFormatter: (value: number | null) => value === null ? '未采集 / 等待历史回填' : `${value.toLocaleString()} ${unit ?? (metric === 'vehicles' ? '辆' : metric === 'speed' ? 'km/h' : '')}` }, xAxis: { type: 'category', boundaryGap: false, data: labels, axisLine: { lineStyle: { color: palette.axis } }, axisTick: { show: false }, axisLabel: { color: palette.text, fontSize: 12, interval: compact ? 3 : 'auto' } }, yAxis: { type: 'value', splitNumber: 4, axisLabel: { color: palette.text, fontSize: 12 }, splitLine: { lineStyle: { color: palette.split, type: 'dashed' } }, axisLine: { show: false } }, series: [{ data: values, type: 'line', connectNulls: true, smooth: 0.42, symbol: compact ? 'none' : 'circle', symbolSize: compact ? 0 : 5, lineStyle: { width: compact ? 2 : 2.5, color: palette.line }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: palette.area }, { offset: 1, color: 'rgba(0,0,0,0)' }] } } }] }
+    const palette = theme === 'light' ? { tooltip: '#ffffff', border: '#d1d5db', text: '#0f172a', axis: '#64748b', split: '#e5e7eb', line: '#1e40af', area: 'rgba(30,64,175,.1)' } : { tooltip: '#222128', border: '#696873', text: '#f3f2f7', axis: '#504d5b', split: '#383540', line: '#cfccd9', area: 'rgba(207,204,217,.14)' }
+    return { animation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, animationDuration: 160, animationDurationUpdate: 160, grid: { left: compact ? 8 : 12, right: 16, top: 20, bottom: 12, containLabel: true }, tooltip: { trigger: 'axis', backgroundColor: palette.tooltip, borderColor: palette.border, textStyle: { color: palette.text }, valueFormatter: (value: number | null) => value === null ? '未采集 / 等待历史回填' : `${value.toLocaleString()} ${unit ?? (metric === 'vehicles' ? '辆' : metric === 'speed' ? 'km/h' : '')}` }, xAxis: { type: 'category', boundaryGap: false, data: labels, axisLine: { lineStyle: { color: palette.axis } }, axisTick: { show: false }, axisLabel: { color: palette.text, fontSize: 12, interval: compact ? 3 : 'auto' } }, yAxis: { type: 'value', splitNumber: 4, axisLabel: { color: palette.text, fontSize: 12 }, splitLine: { lineStyle: { color: palette.split, type: 'dashed' } }, axisLine: { show: false } }, series: [{ data: values, type: 'line', connectNulls: true, smooth: 0.42, symbol: compact ? 'none' : 'circle', symbolSize: compact ? 0 : 5, lineStyle: { width: compact ? 2 : 2.5, color: palette.line }, areaStyle: { color: theme === 'light' ? palette.area : { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: palette.area }, { offset: 1, color: 'rgba(0,0,0,0)' }] } } }] }
   }, [compact, metric, points, unit, values, theme])
   return <ReactEChartsCore echarts={echarts} option={option} style={{ height: height ?? (compact ? 230 : 390), width: '100%' }} notMerge lazyUpdate />
 }

@@ -4,10 +4,10 @@ export type ThemeMode = 'dark' | 'light'
 export const themeStorageKey = 'traffic-platform-theme'
 export function readStoredTheme(): ThemeMode {
   try {
-    return window.localStorage.getItem(themeStorageKey) === 'light' ? 'light' : 'dark'
+    return window.localStorage.getItem(themeStorageKey) === 'dark' ? 'dark' : 'light'
   } catch {
-    return 'dark'
+    return 'light'
   }
 }
-export const ThemeContext = createContext<{ theme: ThemeMode; setTheme: (theme: ThemeMode) => void }>({ theme: 'dark', setTheme: () => undefined })
+export const ThemeContext = createContext<{ theme: ThemeMode; setTheme: (theme: ThemeMode) => void }>({ theme: 'light', setTheme: () => undefined })
 export const useTheme = () => useContext(ThemeContext)

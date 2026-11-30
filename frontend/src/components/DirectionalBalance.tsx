@@ -37,7 +37,7 @@ export function DirectionalBalance({ refreshKey, source, region = '' }: { refres
   return <section className="direction-balance" aria-labelledby="direction-balance-title" aria-busy={loading || undefined}>
     <h2 id="direction-balance-title">双向车流分布</h2>
     {rows.length === 0 ? <p className="direction-balance-empty" role="status">{emptyMessage}</p> : <>
-      <ul className="direction-balance-list">
+      <ul className="direction-balance-list" tabIndex={0} aria-label="各监测点双向车流分布">
         {rows.map((row) => {
           const first = row.station.direction1 || '方向 1'
           const second = row.station.direction2 || '方向 2'

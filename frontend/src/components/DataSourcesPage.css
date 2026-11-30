@@ -6,6 +6,7 @@
 }
 
 .source-heading p { margin: 7px 0 0; color: var(--foil-secondary); font-size: 13px; }
+.source-chart { max-height: 420px; overflow-y: auto; scrollbar-width: thin; }
 
 .source-summary .source-facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
