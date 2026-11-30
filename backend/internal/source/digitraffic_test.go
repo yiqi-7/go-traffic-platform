@@ -152,10 +152,10 @@ func TestParseDigitrafficTimeSupportsFinnishLocalAndRFC3339Forms(t *testing.T) {
 func TestBuildDigitrafficEventsPrefersFiveMinutePair(t *testing.T) {
 	station := DigitrafficStation{ID: 23011, Intersection1: "a", Intersection2: "b"}
 	start5 := time.Now().UTC().Truncate(5 * time.Minute).Add(-5 * time.Minute)
-	start60 := start5.Add(-time.Hour)
+	start60 := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour)
 	values := []digitrafficSensorValue{
-		{ID: 5064, StationID: 23011, Name: "OHITUKSET_5MIN_KIINTEA_SUUNTA1_MS1", Unit: "kpl/h", Value: 120, TimeWindowStart: start5.Format(time.RFC3339), TimeWindowEnd: start5.Add(5 * time.Minute).Format(time.RFC3339)},
-		{ID: 5068, StationID: 23011, Name: "OHITUKSET_5MIN_KIINTEA_SUUNTA2_MS2", Unit: "kpl/h", Value: 72, TimeWindowStart: start5.Format(time.RFC3339), TimeWindowEnd: start5.Add(5 * time.Minute).Format(time.RFC3339)},
+		{ID: 5064, StationID: 23011, Name: "OHITUKSET_5MIN_KIINTEA_SUUNTA1", Unit: "kpl/h", Value: 120, TimeWindowStart: start5.Format(time.RFC3339), TimeWindowEnd: start5.Add(5 * time.Minute).Format(time.RFC3339)},
+		{ID: 5068, StationID: 23011, Name: "OHITUKSET_5MIN_KIINTEA_SUUNTA2", Unit: "kpl/h", Value: 72, TimeWindowStart: start5.Format(time.RFC3339), TimeWindowEnd: start5.Add(5 * time.Minute).Format(time.RFC3339)},
 		{ID: 5054, StationID: 23011, Name: "OHITUKSET_60MIN_KIINTEA_SUUNTA1", Unit: "kpl/h", Value: 1657, TimeWindowStart: start60.Format(time.RFC3339), TimeWindowEnd: start60.Add(time.Hour).Format(time.RFC3339)},
 		{ID: 5055, StationID: 23011, Name: "OHITUKSET_60MIN_KIINTEA_SUUNTA2", Unit: "kpl/h", Value: 1319, TimeWindowStart: start60.Format(time.RFC3339), TimeWindowEnd: start60.Add(time.Hour).Format(time.RFC3339)},
 		{ID: 5122, StationID: 23011, Name: "KESKINOPEUS_5MIN_KIINTEA_SUUNTA1", Unit: "km/h", Value: 52, TimeWindowStart: start5.Format(time.RFC3339), TimeWindowEnd: start5.Add(5 * time.Minute).Format(time.RFC3339)},

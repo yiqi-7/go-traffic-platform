@@ -207,6 +207,14 @@ intersection_id,event_time,vehicle_count,avg_speed,source
 
 查询参数：`startTime`、`endTime`、`page`、`pageSize`。返回告警状态变更、操作人、备注和时间。
 
+## Digitraffic 多窗口数据
+
+`GET /api/traffic/digitraffic` 返回六个站点的最新双向原始观测、所选传感器 ID、窗口起止时间和来源署名。事件新增 `windowSeconds`（300 或 3600）及 `measurementKind`（`rate` 或 `raw`），用于存储和查询时保持窗口含义。
+
+`GET /api/dashboard/overview` 的 `windowSeconds` 表示总览车辆数的时间范围。不同方向混合 5 分钟和 60 分钟数据时，返回 `countNormalized=true`、`windowSeconds=3600`，车辆数及速度权重按小时流率统一换算。`GET /api/dashboard/intersections/top` 每行保留其原生 `windowSeconds`。
+
+`GET /api/dashboard/trend` 返回实际 `intervalSeconds` 和对应单位。选择含小时观测的数据时，粒度至少为 3600 秒；自定义时间范围只返回完整的原生小时窗口。历史逐车回填覆盖的小时会替代重叠流率数据，避免重复累计。
+
 ## 时间与错误约定
 
 - 所有请求时间必须使用 RFC3339，并明确时区，例如 `2026-11-25T08:30:00+08:00` 或 `2026-11-25T00:30:00Z`。

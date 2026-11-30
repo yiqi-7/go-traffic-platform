@@ -3,12 +3,14 @@ package model
 import "time"
 
 type Event struct {
-	ID             string    `json:"id"`
-	IntersectionID string    `json:"intersectionId"`
-	EventTime      time.Time `json:"eventTime"`
-	VehicleCount   int       `json:"vehicleCount"`
-	AvgSpeed       float64   `json:"avgSpeed"`
-	Source         string    `json:"source"`
+	ID              string    `json:"id"`
+	IntersectionID  string    `json:"intersectionId"`
+	EventTime       time.Time `json:"eventTime"`
+	VehicleCount    int       `json:"vehicleCount"`
+	AvgSpeed        float64   `json:"avgSpeed"`
+	Source          string    `json:"source"`
+	WindowSeconds   int       `json:"windowSeconds,omitempty"`
+	MeasurementKind string    `json:"measurementKind,omitempty"`
 }
 
 type AggregatePoint struct {
@@ -30,6 +32,7 @@ type Intersection struct {
 }
 
 type IntersectionSummary struct {
+	WindowSeconds   int     `json:"windowSeconds,omitempty"`
 	Rank            int     `json:"rank"`
 	IntersectionID  string  `json:"intersectionId"`
 	Name            string  `json:"name"`
@@ -153,6 +156,8 @@ type AggregationRun struct {
 }
 
 type Overview struct {
+	WindowSeconds   int                 `json:"windowSeconds,omitempty"`
+	CountNormalized bool                `json:"countNormalized,omitempty"`
 	TotalVehicles   int                 `json:"totalVehicles"`
 	ActiveAlerts    int                 `json:"activeAlerts"`
 	AvgSpeed        float64             `json:"avgSpeed"`
@@ -172,12 +177,13 @@ type TrendPoint struct {
 }
 
 type TrendResponse struct {
-	Metric    string       `json:"metric"`
-	Range     string       `json:"range"`
-	Points    []TrendPoint `json:"points"`
-	Delta     float64      `json:"delta"`
-	Unit      string       `json:"unit"`
-	UpdatedAt time.Time    `json:"updatedAt"`
+	IntervalSeconds int          `json:"intervalSeconds"`
+	Metric          string       `json:"metric"`
+	Range           string       `json:"range"`
+	Points          []TrendPoint `json:"points"`
+	Delta           float64      `json:"delta"`
+	Unit            string       `json:"unit"`
+	UpdatedAt       time.Time    `json:"updatedAt"`
 }
 
 // TrendQuery describes a completed-window trend request. StartTime and

@@ -1,5 +1,7 @@
 export type Overview = {
   totalVehicles: number
+  windowSeconds?: number
+  countNormalized?: boolean
   activeAlerts: number
   avgSpeed: number
   congestionIndex: number
@@ -14,6 +16,7 @@ export type IntersectionSummary = {
   name: string
   zone: string
   totalVehicles: number
+  windowSeconds?: number
   avgSpeed: number
   congestionIndex: number
   status: 'stable' | 'watch' | 'critical'
@@ -35,6 +38,7 @@ export type Trend = {
   points: TrendPoint[]
   delta: number
   unit: string
+  intervalSeconds?: number
   updatedAt: string
 }
 
@@ -98,7 +102,7 @@ export type DigitrafficStation = {
   intersectionId2: string
 }
 export type DigitrafficEvent = {
-  event: { id: string; intersectionId: string; eventTime: string; vehicleCount: number; avgSpeed: number; source: string }
+  event: { id: string; intersectionId: string; eventTime: string; vehicleCount: number; avgSpeed: number; source: string; windowSeconds?: number; measurementKind?: 'rate' | 'raw' }
   stationId: number
   direction: number
   flowRateKplH: number

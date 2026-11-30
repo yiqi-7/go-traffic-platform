@@ -247,7 +247,7 @@ func (c *DigitrafficClient) Sync(ctx context.Context) (DigitrafficSnapshot, erro
 		events = append(events, generated...)
 	}
 	if len(events) == 0 {
-		return c.fail(errors.New("Digitraffic source returned no complete fixed 5-minute events"))
+		return c.fail(errors.New("Digitraffic source returned no complete fixed directional events"))
 	}
 	if !latest.IsZero() && time.Since(latest) > digitrafficStaleAfterEvents(events) {
 		return c.fail(fmt.Errorf("Digitraffic data is stale: updated at %s", latest.UTC().Format(time.RFC3339)))
@@ -391,7 +391,7 @@ func buildDigitrafficEvents(station DigitrafficStation, values []digitrafficSens
 	flows := make([]measurement, 0)
 	speeds := make([]measurement, 0)
 	for _, value := range values {
-		if value.StationID != station.ID || value.Value < 0 || (value.Unit != "kpl/h" && value.Unit != "km/h") {
+		if value.StationID != station.ID || value.Value < 0 || math.IsNaN(value.Value) || math.IsInf(value.Value, 0) {
 			continue
 		}
 		if value.TimeWindowStart == "" || value.TimeWindowEnd == "" {
@@ -402,24 +402,15 @@ func buildDigitrafficEvents(station DigitrafficStation, values []digitrafficSens
 		if startErr != nil || endErr != nil || !end.After(start) || end.After(time.Now().UTC().Add(time.Minute)) {
 			continue
 		}
-		name := strings.ToUpper(strings.TrimSpace(value.Name))
-		// Sliding-window sensors normally have no timestamps, but reject them
-		// explicitly when a source includes both timestamped families.
-		if strings.Contains(name, "LIUKUVA") {
+		dir, duration := digitrafficDirectionalSensor(value)
+		if dir == 0 || end.Sub(start) != duration || !start.Equal(start.Truncate(duration)) {
 			continue
 		}
-		dir := digitrafficSensorDirection(name)
-		if dir == 0 {
-			dir = legacyDigitrafficSensorDirection(value.ID)
-		}
-		if dir == 0 {
-			continue
-		}
-		m := measurement{value: value, start: start.UTC(), end: end.UTC(), dir: dir, fixed: name == "" || strings.Contains(name, "KIINTEA")}
-		if value.Unit == "kpl/h" && (name == "" || strings.Contains(name, "OHITUKSET")) {
+		m := measurement{value: value, start: start.UTC(), end: end.UTC(), dir: dir, fixed: true}
+		if value.Unit == "kpl/h" {
 			flows = append(flows, m)
 		}
-		if value.Unit == "km/h" && (name == "" || strings.Contains(name, "KESKINOPEUS")) {
+		if value.Unit == "km/h" {
 			speeds = append(speeds, m)
 		}
 	}
@@ -466,6 +457,9 @@ func buildDigitrafficEvents(station DigitrafficStation, values []digitrafficSens
 			continue
 		}
 		window := time.Duration(key.end-key.start) * time.Second
+		if time.Since(time.Unix(key.end, 0)) > window+10*time.Minute {
+			continue
+		}
 		priority := 2
 		if window == 5*time.Minute {
 			priority = 0
@@ -500,7 +494,7 @@ func buildDigitrafficEvents(station DigitrafficStation, values []digitrafficSens
 		// sixty-minute observation that share a start timestamp cannot collide.
 		id := digitrafficEventID(sourceName, station.ID, direction, flow.start, window)
 		events = append(events, DigitrafficEvent{
-			Event:     model.Event{ID: id, IntersectionID: intersection, EventTime: flow.start, VehicleCount: count, AvgSpeed: speed.value.Value, Source: sourceName},
+			Event:     model.Event{ID: id, IntersectionID: intersection, EventTime: flow.start, VehicleCount: count, AvgSpeed: speed.value.Value, Source: sourceName, WindowSeconds: int(window / time.Second), MeasurementKind: "rate"},
 			StationID: station.ID, Direction: direction, FlowRateKplH: flow.value.Value,
 			CountEstimated: window != time.Hour, WindowStart: flow.start, WindowEnd: flow.end,
 			FlowSensorID: flow.value.ID, SpeedSensorID: speed.value.ID,
@@ -517,25 +511,25 @@ func digitrafficEventID(sourceName string, stationID, direction int, start time.
 	return fmt.Sprintf("%s:%d", base, int64(window/time.Second))
 }
 
-func digitrafficSensorDirection(name string) int {
-	if strings.Contains(name, "SUUNTA1") {
-		return 1
+// Accept only whole-direction sensors, not lane or vehicle-class subsets.
+func digitrafficDirectionalSensor(value digitrafficSensorValue) (int, time.Duration) {
+	name := strings.ToUpper(strings.TrimSpace(value.Name))
+	if name == "" {
+		switch {
+		case value.ID == DigitrafficFlowSensor1 && value.Unit == "kpl/h", value.ID == DigitrafficSpeedSensor1 && value.Unit == "km/h":
+			return 1, 5 * time.Minute
+		case value.ID == DigitrafficFlowSensor2 && value.Unit == "kpl/h", value.ID == DigitrafficSpeedSensor2 && value.Unit == "km/h":
+			return 2, 5 * time.Minute
+		}
+		return 0, 0
 	}
-	if strings.Contains(name, "SUUNTA2") {
-		return 2
+	parts := strings.Split(name, "_")
+	if len(parts) != 4 || parts[2] != "KIINTEA" || !((parts[0] == "OHITUKSET" && value.Unit == "kpl/h") || (parts[0] == "KESKINOPEUS" && value.Unit == "km/h")) {
+		return 0, 0
 	}
-	return 0
-}
-
-func legacyDigitrafficSensorDirection(id int) int {
-	switch id {
-	case DigitrafficFlowSensor1, DigitrafficSpeedSensor1:
-		return 1
-	case DigitrafficFlowSensor2, DigitrafficSpeedSensor2:
-		return 2
-	default:
-		return 0
-	}
+	duration := map[string]time.Duration{"5MIN": 5 * time.Minute, "60MIN": time.Hour}[parts[1]]
+	direction := map[string]int{"SUUNTA1": 1, "SUUNTA2": 2}[parts[3]]
+	return direction, duration
 }
 
 func applyDigitrafficSensorSelection(station *DigitrafficStation, events []DigitrafficEvent) {
