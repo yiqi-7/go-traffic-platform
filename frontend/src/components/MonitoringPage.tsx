@@ -27,7 +27,7 @@ function cameraKey(camera: WeathercamObservation) {
   return `${camera.stationId}:${camera.presetId}`
 }
 
-export function MonitoringPage({ refreshKey, region = '' }: { refreshKey: number; region?: string }) {
+export function MonitoringPage({ refreshKey }: { refreshKey: number }) {
   const [data, setData] = useState<WeathercamTraffic | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -119,10 +119,6 @@ export function MonitoringPage({ refreshKey, region = '' }: { refreshKey: number
   useEffect(() => {
     if (regionFilter !== 'all' && !regionOptions.includes(regionFilter)) setRegionFilter('all')
   }, [regionFilter, regionOptions])
-
-  useEffect(() => {
-    setRegionFilter(region || 'all')
-  }, [region])
 
   useEffect(() => {
     if (filteredCameras.length && (!selectedId || !filteredCameras.some((camera) => cameraKey(camera) === selectedId))) setSelectedId(cameraKey(filteredCameras[0]))

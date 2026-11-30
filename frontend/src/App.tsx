@@ -217,7 +217,7 @@ function Shell() {
       <main ref={mainRef} className="main-content">
         <header className="topbar">
           <button ref={setMobileNavTrigger} className="mobile-menu" aria-label="打开导航" aria-expanded={mobileNavOpen} aria-controls="primary-sidebar" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button>
-          <div className="topbar-actions"><label className="region-picker"><span>交通区域</span><select aria-label="选择交通数据区域" value={region} onChange={(event) => setRegion(event.target.value)}><option value="">全部区域</option>{region && !regions.includes(region) && <option value={region}>{region}</option>}{regions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><span className={`last-sync ${statusError ? 'source-sync-warning' : ''}`}><span className={`sync-dot ${refreshing ? 'is-refreshing' : ''}`} />{syncLabel}</span><button className={`icon-button ${refreshing ? 'is-refreshing' : ''}`} aria-label="刷新当前页面数据" onClick={refreshData} disabled={refreshing}><RefreshCw size={17} /></button></div>
+          <div className="topbar-actions"><label className="region-picker"><span>指标区域</span><select aria-label="选择交通指标区域" value={region} onChange={(event) => setRegion(event.target.value)}><option value="">全部指标区域</option>{region && !regions.includes(region) && <option value={region}>{region}</option>}{regions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><span className={`last-sync ${statusError ? 'source-sync-warning' : ''}`}><span className={`sync-dot ${refreshing ? 'is-refreshing' : ''}`} />{syncLabel}</span><button className={`icon-button ${refreshing ? 'is-refreshing' : ''}`} aria-label="刷新当前页面数据" onClick={refreshData} disabled={refreshing}><RefreshCw size={17} /></button></div>
         </header>
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement || (refreshing ? '正在更新数据' : '')}</div>
         <RegionContext.Provider value={{ region, regions, setRegion }}><div className="page-wrap">
@@ -227,7 +227,7 @@ function Shell() {
             <Route path="/dashboard/intersections" element={<IntersectionsPage refreshKey={refreshKey} />} />
             <Route path="/alerts" element={<AlertsPage refreshKey={refreshKey} />} />
             <Route path="/sources" element={<DataSourcesPage refreshKey={refreshKey} region={region} />} />
-            <Route path="/monitoring" element={<MonitoringPage refreshKey={refreshKey} region={region} />} />
+            <Route path="/monitoring" element={<MonitoringPage refreshKey={refreshKey} />} />
             <Route path="/imports" element={<ImportsPage refreshKey={refreshKey} />} />
             <Route path="/operations" element={<OperationsPage refreshKey={refreshKey} />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -3,6 +3,7 @@ set -euo pipefail
 release_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$release_dir"
 sha256sum -c SHA256SUMS
+chmod 0755 "$release_dir/server"
 original_sub2api_pid=$(systemctl show sub2api --property=MainPID --value)
 preview_unit=go-traffic-route1-preview
 published=0
@@ -37,7 +38,7 @@ systemd-run --unit="$preview_unit" --collect --quiet \
   --setenv=LISTEN_ADDR=127.0.0.1:18081 \
   --setenv=STATE_PATH=/run/go-traffic-route1-preview/state.db \
   --setenv=DEMO_DATA=false --setenv=DIGITRAFFIC_SOURCE_ENABLED=true \
-  --setenv=DIGITRAFFIC_STATION_IDS=23014,23015,23007,23008,23011,23131 \
+  --setenv=DIGITRAFFIC_STATION_IDS=23014,23015,23007,23008,23011,23131,23435,23237,23825,23901,20002,21404,23533,23184,23503 \
   --setenv=DIGITRAFFIC_HISTORY_ENABLED=false \
   "$release_dir/server"
 python3 verify-regions.py http://127.0.0.1:18081 180

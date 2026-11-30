@@ -7,7 +7,10 @@ import urllib.request
 
 base = sys.argv[1].rstrip('/')
 timeout = int(sys.argv[2]) if len(sys.argv) > 2 else 120
-expected = {'Helsinki', 'Lapinjärvi', 'Vantaa'}
+expected = {
+    'Helsinki', 'Lapinjärvi', 'Vantaa', 'Tampere', 'Turku', 'Kuopio',
+    'Jyväskylä', 'Espoo', 'Rovaniemi', 'Lappeenranta', 'Porvoo', 'Kouvola',
+}
 
 def get(path):
     with urllib.request.urlopen(base + path, timeout=30) as response:
@@ -22,7 +25,7 @@ while time.monotonic() < deadline:
         provider = get('/api/traffic/digitraffic')
         snapshot = provider['snapshot']
         assert provider['status']['healthy'], provider['status']
-        assert len(snapshot['stations']) == 6 and len(snapshot['events']) == 12, 'waiting for all stations'
+        assert len(snapshot['stations']) == 15 and len(snapshot['events']) == 30, 'waiting for all stations'
         assert expected.issubset(set(get('/api/dashboard/regions')['regions']))
         for event in snapshot['events']:
             assert event['event']['windowSeconds'] in (300, 3600), event
@@ -34,7 +37,7 @@ while time.monotonic() < deadline:
 else:
     raise SystemExit('route1 acceptance failed: ' + last_error)
 
-print('source: 6 stations / 12 directions; regions:', ', '.join(sorted(expected)), flush=True)
+print('source: 15 stations / 30 directions; regions:', ', '.join(sorted(expected)), flush=True)
 for region in sorted(expected):
     query = urllib.parse.urlencode({'region': region})
     overview = get('/api/dashboard/overview?' + query)

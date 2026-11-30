@@ -78,7 +78,7 @@ Digitraffic-User: traffic-platform-source-research
 Accept-Encoding: gzip
 ```
 
-路线 1 使用多个真实 TMS 站点：Lapinjärvi 的 `23014`、`23015`，Vantaa 的 `23007`、`23008`，以及 Helsinki 的 `23011`、`23131`。适配器按站点实时响应选择完整的固定方向流量/速度组合：优先使用 5 分钟窗口，站点没有完整 5 分钟组合时回退到 60 分钟窗口。每个站点的两个方向分别注册为道路监测实体。Lapinjärvi 的 5 分钟响应证据保存在 `docs/data-source-research/digitraffic-lapinjarvi-station-23014-data.json` 和 `digitraffic-lapinjarvi-station-23015-data.json`；Helsinki 证据保存在 `docs/data-source-research/digitraffic-helsinki-station-23011-data.json`。
+路线 1 当前首批生产配置覆盖 12 个交通指标区域：Lapinjärvi 的 `23014`、`23015`，Vantaa 的 `23007`、`23008`，Helsinki 的 `23011`、`23131`，以及 Espoo `20002`、Tampere `23435`、Turku `23237`、Kuopio `23825`、Jyväskylä `23901`、Rovaniemi `21404`、Lappeenranta `23533`、Porvoo `23184`、Kouvola `23503`。适配器按站点实时响应选择完整的固定方向流量/速度组合：优先使用 5 分钟窗口，站点没有完整 5 分钟组合时回退到 60 分钟窗口。每个站点的两个方向分别注册为道路监测实体。摄像头行政区不合并到交通指标区域；监控页有自己的摄像头区域筛选。
 
 ```json
 {
@@ -128,4 +128,4 @@ https://tie.digitraffic.fi/api/tms/v1/history/raw/lamraw_[tmsNumber]_[yearShort]
 - `docs/data-source-research/digitraffic-instructions.html`
 - `docs/data-source-research/digitraffic-terms.txt`
 
-这些响应是接入适配器的依据，不代表已经写入本项目数据库。当前生产配置的第一批多区域站点为 `23014,23015,23007,23008,23011,23131`；不完整的传感器组合会使对应站点同步失败，不会伪造指标。
+这些响应是接入适配器的依据，不代表已经写入本项目数据库。当前生产配置的第一批多区域站点为 `23014,23015,23007,23008,23011,23131,23435,23237,23825,23901,20002,21404,23533,23184,23503`；不完整的传感器组合会使对应站点同步失败，不会伪造指标。

@@ -17,7 +17,26 @@ https://tie.digitraffic.fi/api/tms/v1/stations/23014\nhttps://tie.digitraffic.fi
 https://tie.digitraffic.fi/api/tms/v1/stations/23014\nhttps://tie.digitraffic.fi/api/tms/v1/stations/23015/data
 ```
 
-已验证并纳入第一批实时范围的站点包括：Lapinjärvi 的 `23014`、`23015`，Vantaa 的 `23007`、`23008`，以及 Helsinki 的 `23011`、`23131`。每站两个方向；Lapinjärvi 使用固定 5 分钟方向组合，其他站点当前使用完整固定 60 分钟方向组合：
+已验证并纳入第一批实时范围的站点包括：Lapinjärvi 的 `23014`、`23015`，Vantaa 的 `23007`、`23008`，Helsinki 的 `23011`、`23131`，以及通过后续实时校验加入的 Espoo、Tampere、Turku、Kuopio、Jyväskylä、Rovaniemi、Lappeenranta、Porvoo、Kouvola 各 1 个站点。每站两个方向；Lapinjärvi 使用固定 5 分钟方向组合，其他站点当前使用完整固定 60 分钟方向组合。
+
+2026-11-30 的官方只读探测确认 TMS 目录有 520 个站点，其中 507 个处于 `GATHERING`。按站点状态、两方向完整固定流量和速度、窗口一致性及新鲜度筛选后，首批生产配置使用 15 个站点，产生 12 个交通指标区域和 30 个方向观测：
+
+| 区域 | TMS 站点 | 当前窗口 |
+| --- | ---: | --- |
+| Lapinjärvi | 23014、23015 | 5 分钟 |
+| Vantaa | 23007、23008 | 60 分钟 |
+| Helsinki | 23011、23131 | 60 分钟 |
+| Espoo | 20002 | 60 分钟 |
+| Tampere | 23435 | 60 分钟 |
+| Turku | 23237 | 60 分钟 |
+| Kuopio | 23825 | 60 分钟 |
+| Jyväskylä | 23901 | 60 分钟 |
+| Rovaniemi | 21404 | 60 分钟 |
+| Lappeenranta | 23533 | 60 分钟 |
+| Porvoo | 23184 | 60 分钟 |
+| Kouvola | 23503 | 60 分钟 |
+
+这不是把摄像头区域转换成交通指标区域。摄像头目录当前有约 2,271 个拍摄角度，只有 TMS 指标源能提供车辆数、速度和窗口语义，才会进入顶部“指标区域”筛选。全部约 491 个可配对 TMS 站点暂不一次性启用，因为当前逐站适配器每轮需要读取站点详情和数据；后续扩大覆盖应改用官方批量数据接口并缓存站点元数据，再分批审核上线。Oulu 的探测站点 `21201` 虽然名称含 Oulu，但官方 `municipality` 返回 Helsinki，已暂不自动归类。
 
 - 名称：`vt6_Lapinjärvi_Kimonkylä` / `vt6_Lapinjärvi`
 - 行政区域：Lapinjärvi
