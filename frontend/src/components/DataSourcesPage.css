@@ -1,11 +1,11 @@
 .source-summary .source-coverage {
   margin: 18px 0 24px;
-  color: #d5d2de;
+  color: var(--foil-secondary);
   font-size: 14px;
   line-height: 1.65;
 }
 
-.source-heading p { margin: 7px 0 0; color: #c4c1ce; font-size: 13px; }
+.source-heading p { margin: 7px 0 0; color: var(--foil-secondary); font-size: 13px; }
 
 .source-summary .source-facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -18,15 +18,15 @@
 .source-time-note {
   margin: 12px 0 26px;
   padding-bottom: 20px;
-  border-bottom: 1px solid #3d3a46;
-  color: #c4c1ce;
+  border-bottom: 1px solid var(--foil-line);
+  color: var(--foil-secondary);
   font-size: 13px;
   line-height: 1.5;
 }
 
 .source-disclosure {
-  border-bottom: 1px solid #3d3a46;
-  color: #eeecf5;
+  border-bottom: 1px solid var(--foil-line);
+  color: var(--foil-text);
 }
 
 .source-disclosure > summary {
@@ -44,9 +44,9 @@
 
 .source-disclosure > summary::-webkit-details-marker { display: none; }
 .source-disclosure > summary::marker { content: ''; }
-.source-disclosure > summary:hover { color: #ffffff; background: #19171f; }
-.source-disclosure > summary:focus-visible { outline: 2px solid #d5d2de; outline-offset: 4px; }
-.source-disclosure > summary svg { flex: 0 0 auto; color: #c4c1ce; }
+.source-disclosure > summary:hover { color: var(--foil-ink); background: var(--foil-panel-raised); }
+.source-disclosure > summary:focus-visible { outline: 2px solid var(--foil-silver); outline-offset: 4px; }
+.source-disclosure > summary svg { flex: 0 0 auto; color: var(--foil-secondary); }
 .source-disclosure[open] > summary svg { transform: rotate(180deg); }
 .source-disclosure .table-wrap { padding-bottom: 18px; }
 .source-disclosure table { min-width: 760px; }
@@ -55,15 +55,15 @@
 .source-method-content {
   max-width: 75ch;
   padding: 0 4px 16px;
-  color: #c4c1ce;
+  color: var(--foil-secondary);
   font-size: 14px;
   line-height: 1.75;
 }
 
 .source-method-content p { margin: 0 0 12px; }
-.source-disclosure-empty { margin: 0; padding: 12px 4px; color: #c4c1ce; font-size: 14px; }
+.source-disclosure-empty { margin: 0; padding: 12px 4px; color: var(--foil-secondary); font-size: 14px; }
 
-.source-attribution { margin-top: 12px; color: #a9a6b5; font-size: 12px; }
+.source-attribution { margin-top: 12px; color: var(--foil-tertiary); font-size: 12px; }
 .source-attribution summary { display: inline-flex; align-items: center; cursor: pointer; list-style: none; }
 .source-attribution summary::-webkit-details-marker { display: none; }
 .source-attribution summary::marker { content: ''; }

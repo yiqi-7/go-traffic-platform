@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Fragment } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
@@ -17,11 +17,13 @@ import {
   LayoutDashboard,
   ListFilter,
   Menu,
+  Moon,
   MonitorPlay,
   RefreshCw,
   ServerCog,
   ShieldCheck,
   Siren,
+  Sun,
   Upload,
   X,
 } from 'lucide-react'
@@ -37,6 +39,7 @@ import { SpotlightCard } from './components/SpotlightCard'
 import { DataSourcesPage } from './components/DataSourcesPage'
 import { MonitoringPage } from './components/MonitoringPage'
 import { createTimeline, stagger } from 'animejs'
+import { ThemeContext, themeStorageKey, readStoredTheme, useTheme, type ThemeMode } from './theme'
 
 const navItems = [
   { to: '/dashboard', label: '运行总览', icon: LayoutDashboard, section: '分析看板' },
@@ -74,6 +77,7 @@ function Shell() {
   const [dataStatus, setDataStatus] = useState<DataStatus | null>(null)
   const [regions, setRegions] = useState<string[]>([])
   const [region, setRegionState] = useState(() => window.localStorage.getItem('traffic-platform-region') ?? '')
+  const [theme, setThemeState] = useState<ThemeMode>(readStoredTheme)
   const [statusError, setStatusError] = useState(false)
   const sidebarRef = useRef<HTMLElement>(null)
   const mainRef = useRef<HTMLElement>(null)
@@ -100,6 +104,21 @@ function Shell() {
     if (value) window.localStorage.setItem('traffic-platform-region', value)
     else window.localStorage.removeItem('traffic-platform-region')
   }
+
+  const setTheme = (value: ThemeMode) => {
+    setThemeState(value)
+    try {
+      window.localStorage.setItem(themeStorageKey, value)
+    } catch {
+      // Theme state still applies for this session when storage is unavailable.
+    }
+  }
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f4f1ea' : '#0c0b10')
+  }, [theme])
 
   // The persisted value may have been written by an older monitoring-page
   // camera filter. Keep only regions that the metric API actually supports;
@@ -199,7 +218,9 @@ function Shell() {
     return () => { intro.cancel() }
   }, [location.pathname])
 
+  const nextTheme = theme === 'dark' ? 'light' : 'dark'
   return (
+    <ThemeContext.Provider value={{ theme, setTheme }}>
     <div className="app-shell">
       <aside ref={sidebarRef} id="primary-sidebar" className={`sidebar ${mobileNavOpen ? 'is-open' : ''}`} role={isMobileViewport && mobileNavOpen ? 'dialog' : undefined} aria-modal={isMobileViewport && mobileNavOpen ? true : undefined} aria-label="主导航" aria-hidden={isMobileViewport && !mobileNavOpen ? true : undefined}>
         <div className="brand-lockup">
@@ -217,7 +238,7 @@ function Shell() {
       <main ref={mainRef} className="main-content">
         <header className="topbar">
           <button ref={setMobileNavTrigger} className="mobile-menu" aria-label="打开导航" aria-expanded={mobileNavOpen} aria-controls="primary-sidebar" onClick={() => setMobileNavOpen(true)}><Menu size={21} /></button>
-          <div className="topbar-actions"><label className="region-picker"><span>指标区域</span><select aria-label="选择交通指标区域" value={region} onChange={(event) => setRegion(event.target.value)}><option value="">全部指标区域</option>{region && !regions.includes(region) && <option value={region}>{region}</option>}{regions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><span className={`last-sync ${statusError ? 'source-sync-warning' : ''}`}><span className={`sync-dot ${refreshing ? 'is-refreshing' : ''}`} />{syncLabel}</span><button className={`icon-button ${refreshing ? 'is-refreshing' : ''}`} aria-label="刷新当前页面数据" onClick={refreshData} disabled={refreshing}><RefreshCw size={17} /></button></div>
+          <div className="topbar-actions"><button type="button" className="theme-toggle" aria-label={`切换到${nextTheme === 'light' ? '白天' : '黑夜'}模式`} title={`切换到${nextTheme === 'light' ? '白天' : '黑夜'}模式`} aria-pressed={theme === 'light'} onClick={() => setTheme(nextTheme)}>{theme === 'dark' ? <Sun size={17} strokeWidth={1.8} /> : <Moon size={17} strokeWidth={1.8} />}<span className="theme-toggle-label">{theme === 'dark' ? '白天' : '黑夜'}</span></button><label className="region-picker"><span>指标区域</span><select aria-label="选择交通指标区域" value={region} onChange={(event) => setRegion(event.target.value)}><option value="">全部指标区域</option>{region && !regions.includes(region) && <option value={region}>{region}</option>}{regions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><span className={`last-sync ${statusError ? 'source-sync-warning' : ''}`}><span className={`sync-dot ${refreshing ? 'is-refreshing' : ''}`} />{syncLabel}</span><button className={`icon-button ${refreshing ? 'is-refreshing' : ''}`} aria-label="刷新当前页面数据" onClick={refreshData} disabled={refreshing}><RefreshCw size={17} /></button></div>
         </header>
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement || (refreshing ? '正在更新数据' : '')}</div>
         <RegionContext.Provider value={{ region, regions, setRegion }}><div className="page-wrap">
@@ -235,6 +256,7 @@ function Shell() {
         </div></RegionContext.Provider>
       </main>
     </div>
+    </ThemeContext.Provider>
   )
 }
 
@@ -492,12 +514,14 @@ function MetricCard({ label, value, unit, note }: { label: string; value: string
 function PanelHeader({ title, meta, action }: { title: string; meta?: string; action?: React.ReactNode }) { return <div className="panel-header"><div><h2>{title}</h2>{meta && <span>{meta}</span>}</div>{action}</div> }
 
 function TrafficChart({ points, metric = 'vehicles', unit, compact = false, height }: { points: Trend['points']; metric?: string; unit?: string; compact?: boolean; height?: number }) {
+  const { theme } = useTheme()
   const values = points.map((point) => point.hasData ? (metric === 'speed' ? point.avgSpeed : metric === 'congestion' ? point.congestionIndex : point.totalVehicles) : null)
   const option = useMemo(() => {
     const span = points.length > 1 ? Date.parse(points[points.length - 1].timestamp) - Date.parse(points[0].timestamp) : 0
     const labels = points.map((point) => trendAxisLabel(point.timestamp, span))
-    return { animationDuration: 700, grid: { left: compact ? 8 : 12, right: 16, top: 20, bottom: 12, containLabel: true }, tooltip: { trigger: 'axis', backgroundColor: '#222128', borderColor: '#696873', textStyle: { color: '#f3f2f7' }, valueFormatter: (value: number | null) => value === null ? '未采集 / 等待历史回填' : `${value.toLocaleString()} ${unit ?? (metric === 'vehicles' ? '辆' : metric === 'speed' ? 'km/h' : '')}` }, xAxis: { type: 'category', boundaryGap: false, data: labels, axisLine: { lineStyle: { color: '#504d5b' } }, axisTick: { show: false }, axisLabel: { color: '#c4c1ce', fontSize: 12, interval: compact ? 3 : 'auto' } }, yAxis: { type: 'value', splitNumber: 4, axisLabel: { color: '#c4c1ce', fontSize: 12 }, splitLine: { lineStyle: { color: '#383540', type: 'dashed' } }, axisLine: { show: false } }, series: [{ data: values, type: 'line', connectNulls: true, smooth: 0.42, symbol: compact ? 'none' : 'circle', symbolSize: compact ? 0 : 5, lineStyle: { width: compact ? 2 : 2.5, color: '#cfccd9' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(207,204,217,0.14)' }, { offset: 1, color: 'rgba(207,204,217,0)' }] } } }] }
-  }, [compact, metric, points, unit, values])
+    const palette = theme === 'light' ? { tooltip: '#fffdf8', border: '#c9c3d0', text: '#25232b', axis: '#7a7484', split: '#ddd8d1', line: '#6d6678', area: 'rgba(109,102,120,.16)' } : { tooltip: '#222128', border: '#696873', text: '#f3f2f7', axis: '#504d5b', split: '#383540', line: '#cfccd9', area: 'rgba(207,204,217,.14)' }
+    return { animationDuration: 700, grid: { left: compact ? 8 : 12, right: 16, top: 20, bottom: 12, containLabel: true }, tooltip: { trigger: 'axis', backgroundColor: palette.tooltip, borderColor: palette.border, textStyle: { color: palette.text }, valueFormatter: (value: number | null) => value === null ? '未采集 / 等待历史回填' : `${value.toLocaleString()} ${unit ?? (metric === 'vehicles' ? '辆' : metric === 'speed' ? 'km/h' : '')}` }, xAxis: { type: 'category', boundaryGap: false, data: labels, axisLine: { lineStyle: { color: palette.axis } }, axisTick: { show: false }, axisLabel: { color: palette.text, fontSize: 12, interval: compact ? 3 : 'auto' } }, yAxis: { type: 'value', splitNumber: 4, axisLabel: { color: palette.text, fontSize: 12 }, splitLine: { lineStyle: { color: palette.split, type: 'dashed' } }, axisLine: { show: false } }, series: [{ data: values, type: 'line', connectNulls: true, smooth: 0.42, symbol: compact ? 'none' : 'circle', symbolSize: compact ? 0 : 5, lineStyle: { width: compact ? 2 : 2.5, color: palette.line }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: palette.area }, { offset: 1, color: 'rgba(0,0,0,0)' }] } } }] }
+  }, [compact, metric, points, unit, values, theme])
   return <ReactEChartsCore echarts={echarts} option={option} style={{ height: height ?? (compact ? 230 : 390), width: '100%' }} notMerge lazyUpdate />
 }
 

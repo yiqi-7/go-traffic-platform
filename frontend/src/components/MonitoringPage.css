@@ -2,8 +2,8 @@
 .monitoring-page { width: 100%; min-height: calc(100vh - 112px); }
 .monitoring-page-intro { align-items: flex-end; }
 .monitoring-status { display: inline-flex; align-items: center; min-height: 25px; padding: 3px 9px; border: 1px solid var(--foil-line); border-radius: 999px; color: var(--foil-secondary); font-size: 12px; font-weight: 700; }
-.monitoring-status.healthy { color: #e9e7f0; border-color: #777480; background: rgba(233,232,240,.08); }
-.monitoring-status.warning { color: #f2c78e; border-color: #8d663d; background: rgba(181,139,49,.1); }
+.monitoring-status.healthy { color: var(--foil-status-healthy-text); border-color: var(--foil-status-healthy-border); background: var(--foil-status-healthy-bg); }
+.monitoring-status.warning { color: var(--foil-status-warning-text); border-color: var(--foil-status-warning-border); background: var(--foil-status-warning-bg); }
 .monitoring-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(390px, 1fr); gap: 18px; align-items: stretch; min-height: calc(100vh - 245px); }
 .monitoring-grid-panel, .monitoring-detail-panel { min-width: 0; }
 .monitoring-grid-header { display: grid; gap: 14px; padding-bottom: 15px; border-bottom: 1px solid var(--foil-line-soft); }
@@ -21,12 +21,12 @@
 .monitoring-card:hover, .monitoring-card:focus-visible, .monitoring-card.is-selected { border-color: var(--foil-silver-light); background: rgba(233,232,240,.08); }
 .monitoring-card:hover { transform: translateY(-2px); }
 .monitoring-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-.monitoring-card-image { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: #121117; }
+.monitoring-card-image { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--foil-image-bg); }
 .monitoring-card-image img, .monitoring-detail-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .monitoring-card-image img { transition: transform .35s ease; }
 .monitoring-card:hover .monitoring-card-image img { transform: scale(1.025); }
-.monitoring-card-state { position: absolute; top: 9px; right: 9px; padding: 3px 7px; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; color: #f4f2f8; background: rgba(12,11,16,.72); font-size: 11px; font-weight: 700; }
-.monitoring-card-state.warning { color: #f2c78e; border-color: rgba(242,199,142,.55); }
+.monitoring-card-state { position: absolute; top: 9px; right: 9px; padding: 3px 7px; border: 1px solid var(--foil-overlay-border); border-radius: 999px; color: var(--foil-overlay-text); background: var(--foil-overlay-bg); font-size: 11px; font-weight: 700; }
+.monitoring-card-state.warning { color: var(--foil-status-warning-text); border-color: var(--foil-status-warning-border); }
 .monitoring-card-info { display: grid; gap: 3px; padding: 11px 12px 12px; }
 .monitoring-card-info { min-height: 68px; }
 .monitoring-card-info strong { display: -webkit-box; overflow: hidden; color: var(--foil-text); font-size: 14px; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
@@ -44,7 +44,7 @@
 .monitoring-page-jump input:focus { border-color: var(--foil-silver-light); outline: 2px solid var(--focus); outline-offset: 2px; }
 .monitoring-pagination-actions button:disabled { opacity: .36; cursor: not-allowed; }
 .monitoring-detail-panel { position: sticky; top: 78px; align-self: start; }
-.monitoring-detail-image { margin-top: 18px; overflow: hidden; aspect-ratio: 16 / 10; border: 1px solid var(--foil-line); border-radius: 10px; background: #121117; }
+.monitoring-detail-image { margin-top: 18px; overflow: hidden; aspect-ratio: 16 / 10; border: 1px solid var(--foil-line); border-radius: 10px; background: var(--foil-image-bg); }
 .monitoring-detail-facts { display: grid; gap: 12px; margin: 17px 0; }
 .monitoring-detail-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--foil-line-soft); }
 .monitoring-detail-facts dt { color: var(--foil-secondary); font-size: 12px; }
@@ -62,7 +62,7 @@
 .stream-stage:active { cursor: grabbing; }
 .stream-image-wrap { display: grid; place-items: center; width: 100%; height: 100%; transform-origin: center; transition: transform .16s ease; }
 .stream-image-wrap img { width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
-.stream-hint { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; color: #f4f2f8; background: rgba(12,11,16,.76); font-size: 11px; }
+.stream-hint { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid var(--foil-overlay-border); border-radius: 999px; color: var(--foil-overlay-text); background: var(--foil-overlay-bg); font-size: 11px; }
 .stream-controls { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--foil-secondary); font-size: 12px; }
 .stream-controls button, .monitoring-viewer-controls button { display: inline-grid; place-items: center; min-width: 30px; min-height: 30px; padding: 0 8px; border: 1px solid var(--foil-line); border-radius: 8px; color: var(--foil-text); background: var(--foil-panel-raised); }
 .stream-controls button:disabled, .monitoring-viewer-controls button:disabled { opacity: .42; }
@@ -74,14 +74,14 @@
 .monitoring-replay-link { display: inline-flex; align-items: center; gap: 7px; color: var(--foil-text); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .monitoring-replay-link:hover, .monitoring-replay-link:focus-visible { color: var(--foil-silver-light); }
 .monitoring-replay-download { color: var(--foil-secondary); }
-.monitoring-replay-error { margin: 10px 0 0; color: #f2c78e; font-size: 12px; line-height: 1.5; }
-.monitoring-viewer { position: fixed; inset: 0; z-index: 100; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: auto; height: auto; min-height: 0; box-sizing: border-box; overflow: hidden; padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); background: rgba(8,7,12,.96); }
+.monitoring-replay-error { margin: 10px 0 0; color: var(--foil-status-warning-text); font-size: 12px; line-height: 1.5; }
+.monitoring-viewer { position: fixed; inset: 0; z-index: 100; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: auto; height: auto; min-height: 0; box-sizing: border-box; overflow: hidden; padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); background: var(--foil-viewer-bg); }
 .monitoring-viewer-toolbar, .monitoring-viewer-controls { display: flex; align-items: center; gap: 12px; color: var(--foil-text); }
 .monitoring-viewer-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; min-width: 0; min-height: 44px; }
 .monitoring-viewer-toolbar strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 .monitoring-viewer-toolbar span, .monitoring-viewer-controls span:last-child { color: var(--foil-secondary); font-size: 12px; }
 .monitoring-viewer-toolbar button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--foil-line); border-radius: 9px; color: var(--foil-text); background: transparent; }
-.monitoring-viewer-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; margin: 8px 0; border: 1px solid var(--foil-line); border-radius: 12px; background: #09080d; }
+.monitoring-viewer-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; margin: 8px 0; border: 1px solid var(--foil-line); border-radius: 12px; background: var(--foil-viewer-stage-bg); }
 .monitoring-viewer-stage .stream-image-wrap { position: absolute; inset: 0; min-width: 0; min-height: 0; }
 .monitoring-viewer-stage .stream-image-wrap img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; object-position: center; }
 .monitoring-viewer-controls { justify-content: center; flex-wrap: wrap; min-height: 44px; gap: 8px; }

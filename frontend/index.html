@@ -7,6 +7,15 @@
     <meta name="description" content="面向交通运营的实时数据分析与告警平台" />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <title>潮汐 | 交通运行分析</title>
+    <script>
+      try {
+        var savedTheme = localStorage.getItem('traffic-platform-theme');
+        var initialTheme = savedTheme === 'light' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = initialTheme;
+        document.documentElement.style.colorScheme = initialTheme;
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', initialTheme === 'light' ? '#f4f1ea' : '#0c0b10');
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

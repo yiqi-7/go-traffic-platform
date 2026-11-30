@@ -8,6 +8,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { api, errorMessage } from '../api'
 import type { DigitrafficEvent, DigitrafficStation, DigitrafficTraffic } from '../types'
 import './DataSourcesPage.css'
+import { useTheme } from '../theme'
 
 echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
 const dateFormat = (value?: string) => value ? new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '暂无记录'
@@ -21,6 +22,7 @@ const windowMinutes = (item: DigitrafficEvent) => {
 const windowLabel = (minutes: number | null) => minutes ? `${minutes} 分钟窗口` : '观测窗口'
 
 export function DataSourcesPage({ refreshKey, region = '' }: { refreshKey: number; region?: string }) {
+  const { theme } = useTheme()
   const [data, setData] = useState<DigitrafficTraffic | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -48,7 +50,10 @@ export function DataSourcesPage({ refreshKey, region = '' }: { refreshKey: numbe
   })
   const windowLengths = useMemo(() => Array.from(new Set(items.map(windowMinutes).filter((value): value is number => value !== null))), [items])
   const windowSummary = windowLengths.length === 1 ? windowLabel(windowLengths[0]) : windowLengths.length > 1 ? '多种观测窗口' : '观测窗口'
-  const option = useMemo(() => ({ animation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, grid: { left: 12, right: 52, top: 8, bottom: 22, containLabel: true }, tooltip: { trigger: 'axis', backgroundColor: '#222128', borderColor: '#696873', textStyle: { color: '#f3f2f7' }, valueFormatter: (value: number) => `${value} ${metric === 'flow' ? '辆 / 小时' : 'km/h'}` }, xAxis: { type: 'value', axisLabel: { color: '#c4c3cd', fontSize: 12 }, splitLine: { lineStyle: { color: '#33313d', type: 'dashed' } } }, yAxis: { type: 'category', inverse: true, data: items.map((item) => `${item.stationId} · ${directionName(item, stations.find((station) => station.id === item.stationId))}`), axisLabel: { color: '#d9d7e2', fontSize: 12, width: 112, overflow: 'truncate' }, axisLine: { show: false }, axisTick: { show: false } }, series: [{ type: 'bar', barMaxWidth: 24, data: items.map((item) => metric === 'flow' ? item.flowRateKplH : item.event.avgSpeed), itemStyle: { color: '#d6d3e2', borderRadius: [0, 3, 3, 0] }, label: { show: true, position: 'right', color: '#eeecf5', fontSize: 12 } }] }), [items, metric, stations])
+  const option = useMemo(() => {
+    const palette = theme === 'light' ? { tooltip: '#fffdf8', border: '#c9c3d0', text: '#25232b', axis: '#7a7484', split: '#ddd8d1', bar: '#6d6678' } : { tooltip: '#222128', border: '#696873', text: '#f3f2f7', axis: '#c4c3cd', split: '#33313d', bar: '#d6d3e2' }
+    return { animation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, grid: { left: 12, right: 52, top: 8, bottom: 22, containLabel: true }, tooltip: { trigger: 'axis', backgroundColor: palette.tooltip, borderColor: palette.border, textStyle: { color: palette.text }, valueFormatter: (value: number) => `${value} ${metric === 'flow' ? '辆 / 小时' : 'km/h'}` }, xAxis: { type: 'value', axisLabel: { color: palette.axis, fontSize: 12 }, splitLine: { lineStyle: { color: palette.split, type: 'dashed' } } }, yAxis: { type: 'category', inverse: true, data: items.map((item) => `${item.stationId} · ${directionName(item, stations.find((station) => station.id === item.stationId))}`), axisLabel: { color: palette.text, fontSize: 12, width: 112, overflow: 'truncate' }, axisLine: { show: false }, axisTick: { show: false } }, series: [{ type: 'bar', barMaxWidth: 24, data: items.map((item) => metric === 'flow' ? item.flowRateKplH : item.event.avgSpeed), itemStyle: { color: palette.bar, borderRadius: [0, 3, 3, 0] }, label: { show: true, position: 'right', color: palette.text, fontSize: 12 } }] }
+  }, [items, metric, stations, theme])
   const statusLabel = error ? '获取异常' : !data ? loading ? '读取中' : '等待获取' : !data.status.enabled ? '未启用' : !data.status.configured ? '未配置' : stale ? '数据已过期' : data.status.lastError ? '获取异常' : data.status.healthy && items.length ? '已接入' : '等待获取'
   return <>
     <div className="page-intro source-page-intro"><h1 tabIndex={-1}>数据来源</h1></div>
