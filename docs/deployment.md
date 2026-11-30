@@ -129,12 +129,16 @@ curl.exe -fsS https://key123456.online/api/admin/data-status
 
 ### 2026-11-30 路线 1 多区域交通指标扩展
 
+- 发布提交：`69c350e`。
+- 服务器备份：`/var/backups/traffic-platform/route1-20261130-090612`。
+- Linux 二进制 SHA-256：`0167ac8a10588344a952caabb1003d04b9ef766a4a843284f1ba895b995af288`。
 - 本次扩展基于已验证的 Fintraffic / Digitraffic TMS 站点，将生产范围从 6 个站点、3 个指标区域扩展到 15 个站点、12 个指标区域、30 个方向观测。
 - 新增区域：Espoo、Tampere、Turku、Kuopio、Jyväskylä、Rovaniemi、Lappeenranta、Porvoo、Kouvola；保留 Helsinki、Vantaa、Lapinjärvi。
 - 所有新增站点均通过 `GATHERING` 状态、完整双向固定流量/速度窗口和实时新鲜度校验；当前新增站点使用 60 分钟原生窗口，Lapinjärvi 继续优先使用 5 分钟窗口。
 - 摄像头目录与交通指标目录保持独立。监控画面可覆盖更多行政区，但只有 TMS 指标站点才会进入顶部“指标区域”筛选；监控页的“摄像头区域”单独筛选，不再被顶部指标区域联动清空。
 - 官方 TMS 目录当前约 520 个站点（507 个 `GATHERING`），暂不直接启用全部候选站点；逐站适配器后续需要切换批量数据接口并缓存元数据后再继续扩大。
-- 本次正式发布时应补充服务器备份目录、二进制哈希、公开 `/api/dashboard/regions` 返回值和服务状态。
+- 公网 `/api/dashboard/regions` 已返回 12 个区域；逐区域总览、趋势、排行接口均返回 200。公网监控接口仍返回摄像头目录，随机选取的 `C01503/C0150301` 通过 WSS 收到有效 JPEG 帧（`ffd8ff`）。
+- `go-traffic-platform`、`nginx`、`sub2api` 均为 `active`；Sub2API 未被重启。浏览器视觉验收仍受当前 Codex 浏览器不可用限制，已完成公开 API、资源和 WebSocket 协议验收。
 
 ### 2026-11-29 交通区域与摄像头区域筛选修复
 
