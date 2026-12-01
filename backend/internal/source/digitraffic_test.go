@@ -96,6 +96,66 @@ func TestDigitrafficSyncPreservesUnitsDirectionsAndStableWindowIDs(t *testing.T)
 	}
 }
 
+func TestDigitrafficSyncKeepsHealthyStationsWhenOneStationFails(t *testing.T) {
+	start := time.Now().UTC().Truncate(5 * time.Minute).Add(-5 * time.Minute)
+	makeMetadata := func(id int) digitrafficFeature {
+		metadata := digitrafficFeature{ID: id}
+		metadata.Geometry.Coordinates = []float64{26.3, 60.7}
+		metadata.Properties.ID = id
+		metadata.Properties.TMSNumber = id
+		metadata.Properties.Name = fmt.Sprintf("station-%d", id)
+		metadata.Properties.Municipality = "Lapinjärvi"
+		metadata.Properties.CollectionStatus = "GATHERING"
+		metadata.Properties.Direction1Municipality = "Kouvola"
+		metadata.Properties.Direction2Municipality = "Porvoo"
+		return metadata
+	}
+	makeData := func(id int, complete bool) digitrafficDataResponse {
+		data := digitrafficDataResponse{ID: id, DataUpdatedTime: time.Now().UTC().Format(time.RFC3339)}
+		for _, item := range []struct {
+			id   int
+			unit string
+			v    float64
+		}{{5016, "kpl/h", 120}, {5019, "kpl/h", 72}, {5022, "km/h", 87}, {5025, "km/h", 95}} {
+			data.SensorValues = append(data.SensorValues, digitrafficSensorValue{ID: item.id, StationID: id, Unit: item.unit, Value: item.v, TimeWindowStart: start.Format(time.RFC3339), TimeWindowEnd: start.Add(5 * time.Minute).Format(time.RFC3339)})
+		}
+		if !complete {
+			data.SensorValues = data.SensorValues[:3]
+		}
+		return data
+	}
+	metadata := map[int]digitrafficFeature{23014: makeMetadata(23014), 23015: makeMetadata(23015)}
+	data := map[int]digitrafficDataResponse{23014: makeData(23014, true), 23015: makeData(23015, false)}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var id int
+		if _, err := fmt.Sscanf(r.URL.Path, "/stations/%d", &id); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/data") {
+			_ = json.NewEncoder(w).Encode(data[id])
+			return
+		}
+		_ = json.NewEncoder(w).Encode(metadata[id])
+	}))
+	defer server.Close()
+	client, err := NewDigitrafficClient(DigitrafficConfig{Enabled: true, StationsURL: server.URL + "/stations", DataURL: server.URL + "/stations", StationIDs: []int{23014, 23015}, Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := client.Sync(context.Background())
+	if err != nil {
+		t.Fatalf("a single station failure must not fail the complete sync: %v", err)
+	}
+	if len(snapshot.Events) != 2 || len(snapshot.Stations) != 2 {
+		t.Fatalf("expected one healthy station snapshot, got stations=%d events=%d", len(snapshot.Stations), len(snapshot.Events))
+	}
+	status := client.Status()
+	if status.Healthy || !strings.Contains(status.LastError, "station 23015") || status.RecordsObserved != 2 {
+		t.Fatalf("partial sync status did not expose failed station: %+v", status)
+	}
+}
+
 func TestBuildDigitrafficEventsFallsBackToSixtyMinuteFixedDirectionalPair(t *testing.T) {
 	station := DigitrafficStation{
 		ID: 23011, Intersection1: "digitraffic-helsinki:23011:1", Intersection2: "digitraffic-helsinki:23011:2",

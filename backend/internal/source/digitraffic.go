@@ -170,7 +170,12 @@ func (c *DigitrafficClient) Status() Status {
 	for _, event := range c.snapshot.Events {
 		if time.Since(event.WindowEnd) > digitrafficStaleAfter(event) {
 			status.Healthy = false
-			status.LastError = fmt.Sprintf("Digitraffic data is stale: window ended at %s", event.WindowEnd.UTC().Format(time.RFC3339))
+			staleError := fmt.Sprintf("Digitraffic data is stale: window ended at %s", event.WindowEnd.UTC().Format(time.RFC3339))
+			if status.LastError == "" {
+				status.LastError = staleError
+			} else if !strings.Contains(status.LastError, staleError) {
+				status.LastError += "; " + staleError
+			}
 			break
 		}
 	}
@@ -219,35 +224,53 @@ func (c *DigitrafficClient) Sync(ctx context.Context) (DigitrafficSnapshot, erro
 		return c.fail(err)
 	}
 	selected := selectDigitrafficStations(stations, c.cfg)
-	if len(selected) != len(c.cfg.StationIDs) {
-		return c.fail(errors.New("Digitraffic source has no selected station with complete fixed sensors"))
-	}
 	events := make([]DigitrafficEvent, 0, len(selected)*2)
+	failures := make([]string, 0, len(c.cfg.StationIDs))
+	selectedIDs := make(map[int]struct{}, len(selected))
+	for _, station := range selected {
+		selectedIDs[station.ID] = struct{}{}
+	}
+	for _, stationID := range c.cfg.StationIDs {
+		if _, ok := selectedIDs[stationID]; !ok {
+			failures = append(failures, fmt.Sprintf("station %d: metadata unavailable", stationID))
+		}
+	}
 	var latest time.Time
 	for stationIndex := range selected {
 		station := selected[stationIndex]
 		values, updated, fetchErr := c.FetchStationData(ctx, station.ID)
 		if fetchErr != nil {
-			return c.fail(fetchErr)
+			failures = append(failures, fmt.Sprintf("station %d: %v", station.ID, fetchErr))
+			continue
+		}
+		generated := buildDigitrafficEvents(station, values, c.cfg.SourceName)
+		if len(generated) < 2 {
+			failures = append(failures, fmt.Sprintf("station %d: incomplete directional pair", station.ID))
+			continue
+		}
+		stale := false
+		for _, event := range generated {
+			if time.Since(event.WindowEnd) > digitrafficStaleAfter(event) {
+				stale = true
+				break
+			}
+		}
+		if stale {
+			failures = append(failures, fmt.Sprintf("station %d: measurements are stale", station.ID))
+			continue
 		}
 		if updated.After(latest) {
 			latest = updated
 		}
-		generated := buildDigitrafficEvents(station, values, c.cfg.SourceName)
-		if len(generated) < 2 {
-			return c.fail(fmt.Errorf("Digitraffic station %d has incomplete directional pair", station.ID))
-		}
 		applyDigitrafficSensorSelection(&station, generated)
 		selected[stationIndex] = station
-		for _, event := range generated {
-			if time.Since(event.WindowEnd) > digitrafficStaleAfter(event) {
-				return c.fail(fmt.Errorf("Digitraffic station %d measurements are stale", station.ID))
-			}
-		}
 		events = append(events, generated...)
 	}
 	if len(events) == 0 {
-		return c.fail(errors.New("Digitraffic source returned no complete fixed directional events"))
+		if len(failures) == 0 {
+			return c.fail(errors.New("Digitraffic source returned no complete fixed directional events"))
+		}
+		return c.fail(fmt.Errorf("Digitraffic sync failed: %s", strings.Join(failures, "; ")))
 	}
 	if !latest.IsZero() && time.Since(latest) > digitrafficStaleAfterEvents(events) {
 		return c.fail(fmt.Errorf("Digitraffic data is stale: updated at %s", latest.UTC().Format(time.RFC3339)))
@@ -259,7 +282,12 @@ func (c *DigitrafficClient) Sync(ctx context.Context) (DigitrafficSnapshot, erro
 	now := time.Now().UTC()
 	c.mu.Lock()
 	c.status.Healthy = true
-	c.status.LastError = ""
+	if len(failures) > 0 {
+		c.status.Healthy = false
+		c.status.LastError = fmt.Sprintf("Digitraffic partial sync: %s", strings.Join(failures, "; "))
+	} else {
+		c.status.LastError = ""
+	}
 	c.status.LastSuccessAt = &now
 	c.status.RecordsObserved = len(events)
 	c.snapshot = snapshot
@@ -279,14 +307,17 @@ func (c *DigitrafficClient) FetchStations(ctx context.Context) ([]DigitrafficSta
 	// The collection endpoint omits direction destinations and municipality;
 	// selected station detail endpoints provide the authoritative metadata.
 	stations := make([]DigitrafficStation, 0, len(c.cfg.StationIDs))
+	metadataFailures := make([]string, 0)
 	for _, id := range c.cfg.StationIDs {
 		body, err := c.get(ctx, strings.TrimRight(c.cfg.StationsURL, "/")+"/"+strconv.Itoa(id))
 		if err != nil {
-			return nil, err
+			metadataFailures = append(metadataFailures, fmt.Sprintf("station %d: %v", id, err))
+			continue
 		}
 		var feature digitrafficFeature
 		if err := json.Unmarshal(body, &feature); err != nil {
-			return nil, errors.New("decode Digitraffic station metadata failed")
+			metadataFailures = append(metadataFailures, fmt.Sprintf("station %d: decode metadata failed", id))
+			continue
 		}
 		properties := feature.Properties
 		if properties.ID == 0 {
@@ -294,10 +325,12 @@ func (c *DigitrafficClient) FetchStations(ctx context.Context) ([]DigitrafficSta
 		}
 		coordinates := feature.Geometry.Coordinates
 		if properties.ID != id || len(coordinates) < 2 || coordinates[0] < -180 || coordinates[0] > 180 || coordinates[1] < -90 || coordinates[1] > 90 {
-			return nil, fmt.Errorf("Digitraffic station %d metadata is invalid", id)
+			metadataFailures = append(metadataFailures, fmt.Sprintf("station %d: metadata is invalid", id))
+			continue
 		}
 		if !strings.EqualFold(strings.TrimSpace(properties.CollectionStatus), "GATHERING") {
-			return nil, fmt.Errorf("Digitraffic station %d is not gathering data", id)
+			metadataFailures = append(metadataFailures, fmt.Sprintf("station %d is not gathering data", id))
+			continue
 		}
 		// Sensor IDs are selected from the live data response below. Metadata
 		// only advertises IDs and cannot tell us which family is complete.
@@ -309,6 +342,12 @@ func (c *DigitrafficClient) FetchStations(ctx context.Context) ([]DigitrafficSta
 			Intersection1: digitrafficIntersectionID(c.cfg.SourceName, properties.ID, 1),
 			Intersection2: digitrafficIntersectionID(c.cfg.SourceName, properties.ID, 2),
 		})
+	}
+	if len(stations) == 0 {
+		if len(metadataFailures) > 0 {
+			return nil, errors.New(strings.Join(metadataFailures, "; "))
+		}
+		return nil, errors.New("Digitraffic source has no available station metadata")
 	}
 	return stations, nil
 }
