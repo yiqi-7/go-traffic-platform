@@ -43,7 +43,7 @@
 .monitoring-page-jump input { width: 42px; height: 32px; padding: 0 6px; border: 1px solid var(--foil-line); border-radius: 8px; color: var(--foil-text); background: var(--foil-panel-raised); text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
 .monitoring-page-jump input:focus { border-color: var(--foil-silver-light); outline: 2px solid var(--focus); outline-offset: 2px; }
 .monitoring-pagination-actions button:disabled { opacity: .36; cursor: not-allowed; }
-.monitoring-detail-panel { position: sticky; top: 78px; align-self: start; }
+.monitoring-detail-panel { position: sticky; top: 78px; align-self: stretch; }
 .monitoring-detail-image { margin-top: 18px; overflow: hidden; aspect-ratio: 16 / 10; border: 1px solid var(--foil-line); border-radius: 10px; background: var(--foil-image-bg); }
 .monitoring-detail-facts { display: grid; gap: 12px; margin: 17px 0; }
 .monitoring-detail-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--foil-line-soft); }
@@ -90,7 +90,7 @@
 .monitoring-viewer-controls > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 1000px) {
   .monitoring-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
-  .monitoring-detail-panel { position: static; }
+  .monitoring-detail-panel { position: static; align-self: auto; }
 }
 @media (max-width: 800px) {
   .monitoring-page-intro { align-items: flex-start; gap: 12px; }
