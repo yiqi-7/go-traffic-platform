@@ -39,9 +39,11 @@
 
 ## 发布产物与限制
 
-- JS：`index-DQeyseBf.js`，SHA-256 `A2C237BAB593FC22ED47DE1C951E028672098830685B8F088B645C66BB4C9345`。
-- CSS：`index-CHcBEixk.css`，SHA-256 `5311345B89ACFBB7E9253AC6F8E0AFEBDEED373E60FCDC7470AACC2BC605B250`。
+- JS：`index-DQ-mRsMN.js`，SHA-256 `A2C237BAB593FC22ED47DE1C951E028672098830685B8F088B645C66BB4C9345`。
+- CSS：`index-C4144C9h.css`，SHA-256 `E8A54A34FA2D351D662E4B31B5322FFE536398C518C60DD8B340F06BBd03797E`。
 - 静态部署包：`deploy/corporate-clean-20261130/frontend.tar.gz`。
+- 本次上线包 SHA-256：`D2CE4468CA42597B4DEDC27EEA78EFAF54B416364E164E7A0695DDE8BF4F3261`。
 - Vite 仍提示现有主 JS 包超过 500kB，本轮未进行依赖拆包。
 - 手机检查使用浏览器模拟视口，未测试物理手机触摸；未进行完整 WCAG 认证；本次没有重新执行会写入线上数据的业务操作。
-- 云服务器 22 / 2222 SSH 端口均返回 `Connection reset`，未上传或替换云端静态文件。线上主页和健康接口仍可访问，返回旧版资源，不能视为本版本已上线。
+- 2026-12-01 已通过 SSH 更新 `/var/www/traffic-platform`，部署备份为 `/var/backups/traffic-platform/corporate-clean-20261201-082255`；`go-traffic-platform`、`nginx`、`sub2api` 均保持 active。
+- 线上 `/`、`/dashboard`、`/monitoring`、`/sources`、`/api/health` 和新版 JS/CSS 资源均返回 200。线上主题刷新持久化检查通过；总览 live-region 横向溢出修复后，桌面与移动页面均无溢出。

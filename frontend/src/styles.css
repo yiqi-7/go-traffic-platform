@@ -692,6 +692,10 @@ tbody tr:hover, tbody tr.is-selected { background: rgba(127,244,226,.055); }
   border: 0;
 }
 
+/* The page shell gives direct children a full working width. A live-region
+   announcement is intentionally still a one-pixel clipped accessibility node. */
+.page-wrap > .sr-only { width: 1px; min-width: 1px; }
+
 .upload-zone { position: relative; }
 .upload-zone input {
   display: block;
