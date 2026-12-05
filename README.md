@@ -2,6 +2,8 @@
 
 一个面向交通运营分析的端到端 MVP：接收交通事件，按时间窗口计算指标，生成异常告警，并通过分析看板和运营后台呈现结果。
 
+线上站点：[https://key123456.online/](https://key123456.online/) · [打开运行总览](https://key123456.online/dashboard)
+
 ## 当前交付范围
 
 - Go 标准库 HTTP API：事件接入、CSV 导入、总览、趋势、路口排行、告警、任务记录和数据源状态。
@@ -120,7 +122,7 @@ docker compose up --build
 
 生产服务模板位于 deploy/go-traffic-platform.service，默认监听 127.0.0.1:8081。公开域名、线上版本和发布结果以 docs/deployment.md 中的实时验证记录为准。
 
-当前生产站点：[https://key123456.online/](https://key123456.online/)。2026-11-25 已完成 `v1.0.0` 上线、SQLite 重启恢复、公网页面与 API 验收；详细发布记录见 [部署与回滚](docs/deployment.md)。
+当前生产站点：[https://key123456.online/](https://key123456.online/)，运行总览位于 `/dashboard`。服务器信息和发布记录见 [部署与回滚](docs/deployment.md)。
 
 ## 数据源与真实数据接入
 

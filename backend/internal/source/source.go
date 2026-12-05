@@ -66,18 +66,22 @@ func ConfigFromEnv() Config {
 
 // Status exposes source health without exposing credentials.
 type Status struct {
-	Name             string     `json:"name"`
-	Kind             string     `json:"kind"`
-	Configured       bool       `json:"configured"`
-	Enabled          bool       `json:"enabled"`
-	Healthy          bool       `json:"healthy"`
-	LastSuccessAt    *time.Time `json:"lastSuccessAt,omitempty"`
-	LastError        string     `json:"lastError,omitempty"`
-	RecordsObserved  int        `json:"recordsObserved"`
-	RecordsInserted  int        `json:"recordsInserted"`
-	RecordsDuplicate int        `json:"recordsDuplicate"`
-	RecordsRejected  int        `json:"recordsRejected"`
-	LastAttemptAt    *time.Time `json:"lastAttemptAt,omitempty"`
+	Name              string                     `json:"name"`
+	Kind              string                     `json:"kind"`
+	Configured        bool                       `json:"configured"`
+	Enabled           bool                       `json:"enabled"`
+	Healthy           bool                       `json:"healthy"`
+	SyncState         string                     `json:"syncState,omitempty"`
+	StationsTotal     int                        `json:"stationsTotal"`
+	StationsAvailable int                        `json:"stationsAvailable"`
+	StationFailures   []model.StationSyncFailure `json:"stationFailures,omitempty"`
+	LastSuccessAt     *time.Time                 `json:"lastSuccessAt,omitempty"`
+	LastError         string                     `json:"lastError,omitempty"`
+	RecordsObserved   int                        `json:"recordsObserved"`
+	RecordsInserted   int                        `json:"recordsInserted"`
+	RecordsDuplicate  int                        `json:"recordsDuplicate"`
+	RecordsRejected   int                        `json:"recordsRejected"`
+	LastAttemptAt     *time.Time                 `json:"lastAttemptAt,omitempty"`
 }
 
 // Client polls one normalized event source. Call Sync periodically from the

@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { DigitrafficTraffic } from '../types'
-import { directionalSplits } from './directionalSplit'
+import { directionalSplits, directionalSyncStatus } from './directionalSplit'
 import './DirectionalBalance.css'
 
 const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false })
 const calendar = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' })
 const windowLabel = (start: number, end: number) => `${calendar.format(start)} ${clock.format(start)}–${clock.format(end)}`
+const syncLabel = (value?: string) => {
+  const timestamp = value ? Date.parse(value) : NaN
+  return Number.isFinite(timestamp) ? `最近同步 ${calendar.format(timestamp)} ${clock.format(timestamp)} · 北京时间` : ''
+}
 
 export function DirectionalBalance({ refreshKey, source, region = '' }: { refreshKey: number; source: string | null; region?: string }) {
   const [data, setData] = useState<DigitrafficTraffic | null>(null)
@@ -25,14 +29,13 @@ export function DirectionalBalance({ refreshKey, source, region = '' }: { refres
     return () => { current = false }
   }, [refreshKey, supported])
 
+  const allRows = supported && data ? directionalSplits(data.snapshot) : []
   const rows = supported && data ? directionalSplits(data.snapshot, region) : []
   const now = Date.now()
-  const expired = rows.some((row) => row.windowStart !== undefined && row.windowEnd !== undefined && now - row.windowEnd > Math.max(300_000, row.windowEnd - row.windowStart) + 600_000)
-  const future = rows.some((row) => row.windowEnd !== undefined && row.windowEnd > now + 60_000)
-  const unavailable = failed || Boolean(data?.status.lastError) || Boolean(data && !data.status.healthy)
+  const sync = directionalSyncStatus(rows, allRows, data?.status, failed, now)
   const commonWindow = rows.length > 0 && rows[0].windowStart !== undefined && rows.every((row) => row.windowStart === rows[0].windowStart && row.windowEnd === rows[0].windowEnd)
-  const emptyMessage = failed || unavailable ? '双向观测暂时不可用，请刷新重试' : !supported ? '暂无双向观测' : loading || source === null ? '正在读取双向观测' : data && (!data.status.enabled || !data.status.configured) ? '暂无双向观测' : '暂无双向观测'
-  const statusMessage = future ? '观测时间异常' : expired ? '观测已过期' : unavailable ? '更新失败，保留最近记录' : ''
+  const emptyMessage = loading ? '正在读取双向观测' : failed ? '数据读取失败，当前没有可显示的最近观测' : region && data && rows.length === 0 ? '该区域暂无可用监测点' : '暂无双向观测'
+  const statusMessage = supported && data ? sync.message : ''
 
   return <section className="direction-balance" aria-labelledby="direction-balance-title" aria-busy={loading || undefined}>
     <h2 id="direction-balance-title">双向车流分布</h2>
@@ -55,8 +58,9 @@ export function DirectionalBalance({ refreshKey, source, region = '' }: { refres
         })}
       </ul>
       <footer className="direction-balance-footer">
-        {statusMessage && <span className="direction-balance-warning" role="status">{statusMessage}</span>}
-        <span>{commonWindow ? `${windowLabel(rows[0].windowStart!, rows[0].windowEnd!)} · 北京时间` : '北京时间'}</span>
+        {statusMessage && <span className={`direction-balance-sync ${sync.warning ? 'direction-balance-warning' : ''}`} role="status">{statusMessage}</span>}
+        {commonWindow && <span>观测窗口 {windowLabel(rows[0].windowStart!, rows[0].windowEnd!)} · 北京时间</span>}
+        {data?.status.lastSuccessAt && <span>{syncLabel(data.status.lastSuccessAt)}</span>}
       </footer>
     </>}
   </section>

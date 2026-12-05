@@ -306,9 +306,7 @@ function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStat
   const activeMetricSource = dataStatus?.activeMetricSource ?? ''
   const isDigitraffic = activeMetricSource.toLocaleLowerCase().startsWith('digitraffic-') || Boolean(dataStatus?.externalSources?.some((source) => source.name === activeMetricSource && source.kind === 'digitraffic-tms'))
   const activeSource = dataStatus?.dataSources.find((source) => source.name === dataStatus.activeMetricSource)
-  const activeProvider = dataStatus?.externalSources?.find((source) => source.name === dataStatus.activeMetricSource)
   const emptyRealMode = Boolean(dataStatus && (isDigitraffic ? !activeSource?.eventCount : !dataStatus.demoEnabled && !hasIngestedEventSource(dataStatus)))
-  const staleSource = Boolean(isDigitraffic && activeProvider && (!activeProvider.healthy || activeProvider.lastError?.toLowerCase().includes('stale')))
   const vehiclePoints = trends.vehicles?.points.filter((point) => point.hasData) ?? []
   const regionHasNoMetrics = Boolean(region && !loading && overview && !overview.totalVehicles && !vehiclePoints.length)
   const vehicleChange = vehiclePoints.length > 1 && vehiclePoints[0].totalVehicles > 0 ? (vehiclePoints[vehiclePoints.length - 1].totalVehicles - vehiclePoints[0].totalVehicles) / vehiclePoints[0].totalVehicles * 100 : null
@@ -316,8 +314,7 @@ function OverviewPage({ refreshKey, dataStatus }: { refreshKey: number; dataStat
     <PageIntro title="运行总览" />
     {error && <ErrorStrip message={error} />}
     {regionHasNoMetrics && <div className="status-strip" role="status"><Database size={16} />该交通区域暂无指标数据，当前交通源尚未覆盖该区域；监控画面可在监控页单独按摄像头区域查看。</div>}
-    <div className="overview-source"><Database size={15} /><span>{isDigitraffic ? `${region || '芬兰'} 官方数据` : dataStatus?.demoEnabled ? '演示数据' : hasIngestedEventSource(dataStatus) ? '已导入交通事件' : '等待交通数据接入'}</span>{staleSource && <span className="overview-source-warning">观测已过期</span>}{emptyRealMode && <NavLink to="/imports">导入 CSV <ArrowUpRight size={14} /></NavLink>}</div>
-    {staleSource && <div className="sr-only" role="status">官方数据源最近一次同步已超过允许延迟，页面保留最近一次结果。</div>}
+    <div className="overview-source"><Database size={15} /><span>{isDigitraffic ? `${region || '芬兰'} 官方数据` : dataStatus?.demoEnabled ? '演示数据' : hasIngestedEventSource(dataStatus) ? '已导入交通事件' : '等待交通数据接入'}</span>{emptyRealMode && <NavLink to="/imports">导入 CSV <ArrowUpRight size={14} /></NavLink>}</div>
     <section className="hero-stage hero-stage-glass" aria-busy={loading || undefined}>
       <div className="hero-copy" title={overview?.countNormalized ? '不同观测窗口按小时折算后合计' : undefined}><div className="hero-number">{emptyRealMode ? '—' : overview ? formatNumber(overview.totalVehicles) : '—'}<span>{overview?.countNormalized ? '折算' : ''}{vehicleWindowUnit(overview?.windowSeconds)}</span></div><div className="hero-caption">{emptyRealMode ? '暂无可用车流' : `最近观测 ${overview?.dataFreshness ?? '读取中'}`}</div></div>
       <DirectionalBalance refreshKey={refreshKey} source={dataStatus ? dataStatus.activeMetricSource ?? '' : null} region={region} />
@@ -631,7 +628,13 @@ function sourceDisplayName(name: string, kind?: string) {
   if (name.toLocaleLowerCase().startsWith('digitraffic-')) return `${name.replace(/^digitraffic-/, '') || '官方'} · Digitraffic`
   return kind === 'camera-metadata' ? '摄像头元数据' : name
 }
-function externalStatusLabel(source: ExternalSourceStatus) { return !source.enabled ? '未启用' : !source.configured ? '未配置' : source.lastError ? '获取异常' : source.healthy ? '已连通' : '等待获取' }
+function externalStatusLabel(source: ExternalSourceStatus) {
+  if (!source.enabled) return '未启用'
+  if (!source.configured) return '未配置'
+  if (source.syncState === 'partial') return `部分更新 · ${source.stationsAvailable ?? 0}/${source.stationsTotal ?? 0} 站可用`
+  if (source.syncState === 'failed') return '同步失败'
+  return source.lastError ? '获取异常' : source.healthy ? '已连通' : '等待获取'
+}
 function vehicleWindowUnit(seconds?: number) {
   if (!seconds || seconds <= 0) return '辆 / 观测窗口'
   if (seconds === 3600) return '辆 / 小时'

@@ -151,8 +151,84 @@ func TestDigitrafficSyncKeepsHealthyStationsWhenOneStationFails(t *testing.T) {
 		t.Fatalf("expected one healthy station snapshot, got stations=%d events=%d", len(snapshot.Stations), len(snapshot.Events))
 	}
 	status := client.Status()
-	if status.Healthy || !strings.Contains(status.LastError, "station 23015") || status.RecordsObserved != 2 {
+	if status.Healthy || status.SyncState != "partial" || status.StationsTotal != 2 || status.StationsAvailable != 1 || len(status.StationFailures) != 1 || status.StationFailures[0].StationID != 23015 || status.StationFailures[0].Reason != "incomplete directional pair" || !strings.Contains(status.LastError, "station 23015") || status.RecordsObserved != 2 {
 		t.Fatalf("partial sync status did not expose failed station: %+v", status)
+	}
+	data[23015] = makeData(23015, true)
+	if _, err := client.Sync(context.Background()); err != nil {
+		t.Fatalf("sync should recover when the station publishes a complete pair: %v", err)
+	}
+	status = client.Status()
+	if !status.Healthy || status.SyncState != "ok" || status.StationsTotal != 2 || status.StationsAvailable != 2 || len(status.StationFailures) != 0 {
+		t.Fatalf("recovered sync did not clear station failures: %+v", status)
+	}
+	lastSuccess := *status.LastSuccessAt
+	data[23014] = makeData(23014, false)
+	data[23015] = makeData(23015, false)
+	if _, err := client.Sync(context.Background()); err == nil {
+		t.Fatal("sync with no complete stations should fail")
+	}
+	status = client.Status()
+	if status.Healthy || status.SyncState != "failed" || status.StationsTotal != 2 || status.StationsAvailable != 0 || len(status.StationFailures) != 2 || status.LastSuccessAt == nil || !status.LastSuccessAt.Equal(lastSuccess) {
+		t.Fatalf("total failure must preserve last success and expose zero current stations: %+v (previous %s)", status, lastSuccess)
+	}
+	if got := client.Snapshot(); len(got.Events) != 4 {
+		t.Fatalf("total failure must retain the most recent usable snapshot, got %d events", len(got.Events))
+	}
+	data[23014] = makeData(23014, true)
+	unavailableMetadata := metadata[23015]
+	unavailableMetadata.Properties.CollectionStatus = "MAINTENANCE"
+	metadata[23015] = unavailableMetadata
+	if _, err := client.Sync(context.Background()); err != nil {
+		t.Fatalf("one metadata failure should still allow the healthy station to sync: %v", err)
+	}
+	status = client.Status()
+	if status.SyncState != "partial" || status.StationsTotal != 2 || status.StationsAvailable != 1 || len(status.StationFailures) != 1 || status.StationFailures[0].StationID != 23015 || !strings.Contains(status.StationFailures[0].Reason, "not gathering") {
+		t.Fatalf("metadata failure did not retain station-specific details: %+v", status)
+	}
+	if stations, err := client.FetchStations(context.Background()); err != nil || len(stations) != 1 {
+		t.Fatalf("metadata fetch used by backfill must retain available stations: stations=%d err=%v", len(stations), err)
+	}
+}
+
+func TestDigitrafficStatusRecomputesStationAvailabilityWithoutChangingSnapshot(t *testing.T) {
+	client, closeServer := digitrafficFixture(t, nil)
+	defer closeServer()
+	if _, err := client.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	client.mu.Lock()
+	second := append([]DigitrafficEvent(nil), client.snapshot.Events...)
+	for i := range second {
+		second[i].StationID = 23015
+	}
+	client.snapshot.Events = append(client.snapshot.Events, second...)
+	client.status.StationsTotal = 2
+	client.status.StationsAvailable = 2
+	for i := 0; i < 2; i++ {
+		client.snapshot.Events[i].WindowStart = time.Now().UTC().Add(-35 * time.Minute)
+		client.snapshot.Events[i].WindowEnd = time.Now().UTC().Add(-30 * time.Minute)
+	}
+	client.mu.Unlock()
+	status := client.Status()
+	if status.Healthy || status.SyncState != "partial" || status.StationsAvailable != 1 || len(status.StationFailures) != 1 || status.StationFailures[0].StationID != 23014 || !strings.Contains(status.LastError, "stale") {
+		t.Fatalf("expired station should degrade availability to partial: %+v", status)
+	}
+	status.StationFailures[0].Reason = "caller mutation"
+	if got := client.Status(); strings.Contains(got.StationFailures[0].Reason, "caller mutation") {
+		t.Fatalf("status failures must not share storage with another caller: %+v", got)
+	}
+	client.mu.Lock()
+	for i := 2; i < 4; i++ {
+		client.snapshot.Events[i].WindowStart = time.Now().UTC().Add(-35 * time.Minute)
+		client.snapshot.Events[i].WindowEnd = time.Now().UTC().Add(-30 * time.Minute)
+	}
+	client.mu.Unlock()
+	if got := client.Status(); got.SyncState != "failed" || got.StationsAvailable != 0 || len(got.StationFailures) != 2 {
+		t.Fatalf("all expired stations should expose failed availability: %+v", got)
+	}
+	if len(client.Snapshot().Events) != 4 {
+		t.Fatal("status expiration must not remove retained observations")
 	}
 }
 
@@ -237,11 +313,13 @@ func TestDigitrafficStaleStatusRetainsSnapshotAndRecordsResults(t *testing.T) {
 	}
 	client.RecordSyncResult(1, 2, 3)
 	client.mu.Lock()
-	client.snapshot.Events[0].WindowStart = time.Now().UTC().Add(-31 * time.Minute)
-	client.snapshot.Events[0].WindowEnd = time.Now().UTC().Add(-26 * time.Minute)
+	for i := range client.snapshot.Events {
+		client.snapshot.Events[i].WindowStart = time.Now().UTC().Add(-31 * time.Minute)
+		client.snapshot.Events[i].WindowEnd = time.Now().UTC().Add(-26 * time.Minute)
+	}
 	client.mu.Unlock()
 	status := client.Status()
-	if status.Healthy || !strings.Contains(status.LastError, "stale") || status.RecordsInserted != 1 || status.RecordsDuplicate != 2 || status.RecordsRejected != 3 {
+	if status.Healthy || status.SyncState != "failed" || status.StationsAvailable != 0 || !strings.Contains(status.LastError, "stale") || status.RecordsInserted != 1 || status.RecordsDuplicate != 2 || status.RecordsRejected != 3 {
 		t.Fatalf("unexpected status: %+v", status)
 	}
 	if len(client.Snapshot().Events) != 2 {
@@ -257,14 +335,18 @@ func TestDigitrafficSixtyMinuteWindowStaleAllowance(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	client.mu.Lock()
-	client.snapshot.Events[0].WindowStart = now.Add(-90 * time.Minute)
-	client.snapshot.Events[0].WindowEnd = now.Add(-30 * time.Minute)
+	for i := range client.snapshot.Events {
+		client.snapshot.Events[i].WindowStart = now.Add(-90 * time.Minute)
+		client.snapshot.Events[i].WindowEnd = now.Add(-30 * time.Minute)
+	}
 	client.mu.Unlock()
 	if status := client.Status(); !status.Healthy {
 		t.Fatalf("one-hour window should tolerate 30 minutes after end: %+v", status)
 	}
 	client.mu.Lock()
-	client.snapshot.Events[0].WindowEnd = now.Add(-71 * time.Minute)
+	for i := range client.snapshot.Events {
+		client.snapshot.Events[i].WindowEnd = now.Add(-71 * time.Minute)
+	}
 	client.mu.Unlock()
 	if status := client.Status(); status.Healthy || !strings.Contains(status.LastError, "stale") {
 		t.Fatalf("one-hour window should expire after 70 minutes: %+v", status)

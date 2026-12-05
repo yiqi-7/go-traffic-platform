@@ -102,18 +102,29 @@ type DataSourceSummary struct {
 // separate from DataSourceSummary because camera metadata sources do not
 // create traffic metric events.
 type ExternalSourceStatus struct {
-	Name             string     `json:"name"`
-	Kind             string     `json:"kind"`
-	Configured       bool       `json:"configured"`
-	Enabled          bool       `json:"enabled"`
-	Healthy          bool       `json:"healthy"`
-	LastSuccessAt    *time.Time `json:"lastSuccessAt,omitempty"`
-	LastError        string     `json:"lastError,omitempty"`
-	RecordsObserved  int        `json:"recordsObserved"`
-	RecordsInserted  int        `json:"recordsInserted"`
-	RecordsDuplicate int        `json:"recordsDuplicate"`
-	RecordsRejected  int        `json:"recordsRejected"`
-	LastAttemptAt    *time.Time `json:"lastAttemptAt,omitempty"`
+	Name              string               `json:"name"`
+	Kind              string               `json:"kind"`
+	Configured        bool                 `json:"configured"`
+	Enabled           bool                 `json:"enabled"`
+	Healthy           bool                 `json:"healthy"`
+	SyncState         string               `json:"syncState,omitempty"`
+	StationsTotal     int                  `json:"stationsTotal"`
+	StationsAvailable int                  `json:"stationsAvailable"`
+	StationFailures   []StationSyncFailure `json:"stationFailures,omitempty"`
+	LastSuccessAt     *time.Time           `json:"lastSuccessAt,omitempty"`
+	LastError         string               `json:"lastError,omitempty"`
+	RecordsObserved   int                  `json:"recordsObserved"`
+	RecordsInserted   int                  `json:"recordsInserted"`
+	RecordsDuplicate  int                  `json:"recordsDuplicate"`
+	RecordsRejected   int                  `json:"recordsRejected"`
+	LastAttemptAt     *time.Time           `json:"lastAttemptAt,omitempty"`
+}
+
+// StationSyncFailure describes a configured station that did not contribute
+// a complete, fresh observation during the latest provider sync.
+type StationSyncFailure struct {
+	StationID int    `json:"stationId"`
+	Reason    string `json:"reason"`
 }
 
 type DataStatus struct {

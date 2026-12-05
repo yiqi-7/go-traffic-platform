@@ -19,6 +19,7 @@
 .direction-balance-track > span:first-child { flex-shrink: 0; background: var(--foil-balance-primary); }
 .direction-balance-track > span:last-child { background: var(--foil-balance-secondary); }
 .direction-balance-footer { display: grid; gap: 4px; margin-top: 20px; color: var(--foil-secondary); font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.direction-balance-sync { overflow-wrap: anywhere; }
 .direction-balance-warning { color: var(--foil-status-warning-text); }
 .direction-balance-empty { margin: 16px 0; color: var(--foil-secondary); font-size: 14px; line-height: 1.6; }
 .direction-balance-missing { min-height: 34px; margin: 0; color: var(--foil-secondary); font-size: 13px; line-height: 1.6; }

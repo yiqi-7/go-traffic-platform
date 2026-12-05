@@ -938,7 +938,7 @@ func syncTrafficSource(ctx context.Context, s *store.Store, client *source.Clien
 }
 
 func externalSourceStatus(status source.Status) model.ExternalSourceStatus {
-	return model.ExternalSourceStatus{Name: status.Name, Kind: status.Kind, Configured: status.Configured, Enabled: status.Enabled, Healthy: status.Healthy, LastSuccessAt: status.LastSuccessAt, LastError: status.LastError, RecordsObserved: status.RecordsObserved, RecordsInserted: status.RecordsInserted, RecordsDuplicate: status.RecordsDuplicate, RecordsRejected: status.RecordsRejected, LastAttemptAt: status.LastAttemptAt}
+	return model.ExternalSourceStatus{Name: status.Name, Kind: status.Kind, Configured: status.Configured, Enabled: status.Enabled, Healthy: status.Healthy, SyncState: status.SyncState, StationsTotal: status.StationsTotal, StationsAvailable: status.StationsAvailable, StationFailures: append([]model.StationSyncFailure(nil), status.StationFailures...), LastSuccessAt: status.LastSuccessAt, LastError: status.LastError, RecordsObserved: status.RecordsObserved, RecordsInserted: status.RecordsInserted, RecordsDuplicate: status.RecordsDuplicate, RecordsRejected: status.RecordsRejected, LastAttemptAt: status.LastAttemptAt}
 }
 
 func isEnvTrue(name string) bool {

@@ -82,6 +82,10 @@ export type ExternalSourceStatus = {
   recordsDuplicate?: number
   recordsRejected?: number
   lastAttemptAt?: string
+  syncState?: 'ok' | 'partial' | 'failed'
+  stationsTotal?: number
+  stationsAvailable?: number
+  stationFailures?: { stationId: number; reason: string }[]
 }
 export type DigitrafficStation = {
   id: number
