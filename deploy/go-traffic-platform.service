@@ -12,7 +12,9 @@ Environment=LISTEN_ADDR=127.0.0.1:8081
 Environment=STATE_PATH=/var/lib/go-traffic-platform/state.db
 Environment=DEMO_DATA=false
 Environment=DIGITRAFFIC_SOURCE_ENABLED=true
-Environment=DIGITRAFFIC_STATION_IDS=23014,23015
+# 第一批覆盖芬兰真实 TMS 区域；具体站点见 regions drop-in。
+# 适配器会按站点实际元数据选择固定 5 分钟或固定 60 分钟方向传感器组合。
+Environment=DIGITRAFFIC_STATION_IDS=23014,23015,23007,23008,23011,23131,23435,23237,23825,23901,20002,21404,23533,23184,23503
 Environment=DIGITRAFFIC_SOURCE_INTERVAL=1m
 Environment=DIGITRAFFIC_HISTORY_ENABLED=true
 Environment=DIGITRAFFIC_WEATHERCAM_ENABLED=true

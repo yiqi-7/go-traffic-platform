@@ -591,6 +591,9 @@ tbody tr:hover, tbody tr.is-selected { background: rgba(127,244,226,.055); }
 .upload-zone strong { color: var(--text-strong); font-size: 15px; }
 .upload-zone span { margin-top: 8px; color: var(--text-muted); font-size: 13px; }
 .upload-zone small { margin-top: 16px; color: var(--text-subtle); font-size: 11px; }
+.upload-fields { margin: 10px 0 18px; color: var(--foil-secondary); font-size: 12px; }
+.upload-fields summary { cursor: pointer; }
+.upload-fields small { margin-top: 7px; }
 .job-id, .window-chip { font-family: var(--font-number); font-size: 11px; }
 .window-chip { padding: 5px 9px; border-radius: 999px; font-size: 11px; }
 .job-status { padding: 5px 9px; border-radius: 999px; font-size: 11px; }
@@ -689,6 +692,10 @@ tbody tr:hover, tbody tr.is-selected { background: rgba(127,244,226,.055); }
   border: 0;
 }
 
+/* The page shell gives direct children a full working width. A live-region
+   announcement is intentionally still a one-pixel clipped accessibility node. */
+.page-wrap > .sr-only { width: 1px; min-width: 1px; }
+
 .upload-zone { position: relative; }
 .upload-zone input {
   display: block;
@@ -774,6 +781,27 @@ tbody tr[role="button"]:focus-visible { outline: 2px solid var(--focus); outline
   --foil-focus: #c9c8d4;
   --foil-line: rgba(236, 236, 242, .14);
   --foil-line-soft: rgba(236, 236, 242, .09);
+  --foil-status-healthy-text: #e9e7f0;
+  --foil-status-healthy-border: #777480;
+  --foil-status-healthy-bg: rgba(233, 232, 240, .08);
+  --foil-status-warning-text: #f2c78e;
+  --foil-status-warning-border: #8d663d;
+  --foil-status-warning-bg: rgba(181, 139, 49, .1);
+  --foil-error-text: #e7b9bd;
+  --foil-error-border: rgba(210, 5, 45, .42);
+  --foil-error-bg: rgba(79, 15, 27, .32);
+  --foil-success-text: #d5e8dc;
+  --foil-success-border: rgba(0, 215, 119, .32);
+  --foil-success-bg: rgba(10, 61, 41, .3);
+  --foil-image-bg: #121117;
+  --foil-overlay-text: #f4f2f8;
+  --foil-overlay-border: rgba(255, 255, 255, .3);
+  --foil-overlay-bg: rgba(12, 11, 16, .72);
+  --foil-viewer-bg: rgba(8, 7, 12, .96);
+  --foil-viewer-stage-bg: #09080d;
+  --foil-balance-track: #34323f;
+  --foil-balance-primary: #dedde7;
+  --foil-balance-secondary: #85809c;
   --foil-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius-sm: 12px;
   --radius-md: 16px;
@@ -829,7 +857,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .last-sync { color: var(--foil-secondary); font-family: var(--foil-mono); font-size: 11px; }
 .icon-button, .mobile-menu { color: var(--foil-secondary); border-radius: 12px; }
 .icon-button:hover, .mobile-menu:hover { color: var(--foil-text); border-color: var(--foil-line); background: var(--foil-panel); }
-.page-wrap { max-width: 1280px; padding: 44px 46px 78px; }
+.page-wrap { max-width: none; padding: 32px clamp(24px, 3vw, 56px) 64px; }
 h1 { color: var(--foil-silver-light); font-weight: 800; letter-spacing: -.035em; }
 .page-intro p { color: var(--foil-secondary); }
 .ghost-button {
@@ -856,8 +884,8 @@ h1 { color: var(--foil-silver-light); font-weight: 800; letter-spacing: -.035em;
   border-radius: 12px;
   background: var(--foil-panel);
 }
-.error-strip { color: #e7b9bd; border-color: rgba(210, 5, 45, .42); background: rgba(79, 15, 27, .32); }
-.success-strip { color: #d5e8dc; border-color: rgba(0, 215, 119, .32); background: rgba(10, 61, 41, .3); }
+.error-strip { color: var(--foil-error-text); border-color: var(--foil-error-border); background: var(--foil-error-bg); }
+.success-strip { color: var(--foil-success-text); border-color: var(--foil-success-border); background: var(--foil-success-bg); }
 
 .hero-stage {
   min-height: 390px;
@@ -1145,7 +1173,7 @@ th {
 .intersection-label { display: grid; gap: 6px; text-align: left; }
 .mobile-intersection-label { margin: 14px 0; line-height: 1.5; }
 .mobile-intersection-label span { color: #bdbcc7; font-size: 13px; }
-.rank-summary { background: transparent; gap: 0; }
+.rank-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); background: transparent; gap: 0; }
 .rank-summary > div { padding: 12px 18px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .rank-summary > div:first-child { padding-left: 0; }
 .rank-summary strong { font-size: 26px; }
@@ -1205,7 +1233,7 @@ th {
   .metric-note { font-size: 12px; }
   .trend-insights { gap: 16px; }
   .insight-card strong { font-size: 23px; overflow-wrap: anywhere; }
-  .rank-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .rank-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 24px; }
   .rank-summary > div { padding: 0; }
   .trend-toolbar { align-items: stretch; }
   .trend-toolbar .chart-note { align-self: flex-start; }
@@ -1215,4 +1243,78 @@ th {
   .trend-delta { flex-wrap: wrap; }
   .trend-toolbar .chart-note { max-width: none; }
   .insight-card strong { font-size: 20px; line-height: 1.5; }
+}
+
+/* Full-canvas operating workspace.
+   The rail remains a stable navigation edge; every page beside it uses the
+   remaining viewport instead of stopping at an artificial reading-column
+   width. The smaller inset is intentional for an operations surface: it
+   keeps controls reachable while giving charts, tables and camera grids the
+   space they need. */
+.main-content { width: auto; flex: 1 1 auto; }
+.topbar,
+.page-wrap { width: 100%; max-width: none; }
+.topbar { padding-inline: clamp(18px, 1.5vw, 30px); }
+.region-picker { display: inline-flex; align-items: center; gap: 8px; color: #9eafb4; font-size: 12px; white-space: nowrap; }
+.region-picker select { min-height: 32px; padding: 0 28px 0 10px; border: 1px solid rgba(157, 192, 204, .22); border-radius: 8px; color: #e5eff1; background: #111c23; font-size: 12px; }
+.region-picker select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.page-wrap {
+  flex: 1 1 auto;
+  min-height: calc(100vh - 70px);
+  padding: 30px clamp(18px, 1.5vw, 30px) 58px;
+}
+.page-wrap > * { width: 100%; min-width: 0; }
+.page-intro,
+.overview-grid,
+.editorial-grid,
+.trend-main-panel,
+.trend-insights,
+.rank-summary,
+.alerts-table-panel,
+.upload-zone,
+.jobs-panel,
+.ops-health-grid,
+.ops-disclosure,
+.operations-columns,
+.source-detail-panel,
+.monitoring-page { width: 100%; }
+
+@media (max-width: 1160px) and (min-width: 801px) {
+  .topbar { padding-inline: 20px; }
+  .page-wrap { padding-inline: 20px; }
+}
+
+@media (min-width: 1441px) {
+  .page-wrap { padding-inline: 24px; }
+}
+
+@media (max-width: 800px) {
+  .topbar { padding-inline: 18px; }
+  .page-wrap { min-height: calc(100vh - 64px); padding-inline: 18px; }
+  .region-picker span { display: none; }
+  .region-picker select { max-width: 132px; }
+}
+
+/* Shared theme switch. The selected theme is persisted across routes and reloads. */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--foil-line);
+  border-radius: 12px;
+  color: var(--foil-secondary);
+  background: var(--foil-panel);
+  transition: color .18s ease, border-color .18s ease, background .18s ease, transform .18s ease;
+}
+.theme-toggle:hover, .theme-toggle:focus-visible { color: var(--foil-text); border-color: var(--foil-silver); background: var(--foil-panel-raised); }
+.theme-toggle:active { transform: translateY(1px); }
+.theme-toggle-label { font-size: 12px; line-height: 1; }
+
+@media (max-width: 800px) {
+  .theme-toggle-label { display: none; }
+  .theme-toggle { padding: 0; }
 }

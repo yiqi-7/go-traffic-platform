@@ -127,6 +127,44 @@ curl.exe -fsS https://key123456.online/api/admin/data-status
 
 ## 当前部署状态
 
+### 2026-11-30 路线 1 多区域交通指标扩展
+
+- 发布提交：`69c350e`。
+- 服务器备份：`/var/backups/traffic-platform/route1-20261130-090612`。
+- Linux 二进制 SHA-256：`0167ac8a10588344a952caabb1003d04b9ef766a4a843284f1ba895b995af288`。
+- 本次扩展基于已验证的 Fintraffic / Digitraffic TMS 站点，将生产范围从 6 个站点、3 个指标区域扩展到 15 个站点、12 个指标区域、30 个方向观测。
+- 新增区域：Espoo、Tampere、Turku、Kuopio、Jyväskylä、Rovaniemi、Lappeenranta、Porvoo、Kouvola；保留 Helsinki、Vantaa、Lapinjärvi。
+- 所有新增站点均通过 `GATHERING` 状态、完整双向固定流量/速度窗口和实时新鲜度校验；当前新增站点使用 60 分钟原生窗口，Lapinjärvi 继续优先使用 5 分钟窗口。
+- 摄像头目录与交通指标目录保持独立。监控画面可覆盖更多行政区，但只有 TMS 指标站点才会进入顶部“指标区域”筛选；监控页的“摄像头区域”单独筛选，不再被顶部指标区域联动清空。
+- 官方 TMS 目录当前约 520 个站点（507 个 `GATHERING`），暂不直接启用全部候选站点；逐站适配器后续需要切换批量数据接口并缓存元数据后再继续扩大。
+- 公网 `/api/dashboard/regions` 已返回 12 个区域；逐区域总览、趋势、排行接口均返回 200。公网监控接口仍返回摄像头目录，随机选取的 `C01503/C0150301` 通过 WSS 收到有效 JPEG 帧（`ffd8ff`）。
+- `go-traffic-platform`、`nginx`、`sub2api` 均为 `active`；Sub2API 未被重启。浏览器视觉验收仍受当前 Codex 浏览器不可用限制，已完成公开 API、资源和 WebSocket 协议验收。
+
+### 2026-11-29 交通区域与摄像头区域筛选修复
+
+- 发布提交：`ce9f10e4e0a867806b7470de8653402b33a8e4fd`。
+- 部署时间：2026-11-29 18:37（Asia/Shanghai）。
+- 修复 `/api/dashboard/regions` 混入摄像头城市的问题；公网接口现在只返回当前交通指标区域 `Lapinjärvi`。
+- 监控页的区域筛选改为局部摄像头筛选，不再修改全局交通区域或写入交通区域的 `localStorage`。
+- 前端会自动清理旧版本保存的 Helsinki、Kouvola 等摄像头区域，避免总览、趋势、排行和告警被无数据区域筛空。
+- 无指标区域会显示明确的空数据提示，保留监控页按摄像头区域查看画面的入口。
+- Linux 后端 SHA-256：`1D4C95C5390C9CEB8BD81D9A0504B4018919441EC16F083FA4A764C1109C7AE9`。
+- 前端公开资源：`index-BDeCHNUN.js`、`index-Gs4ABJHi.css`。
+- 发布前备份：`/var/backups/traffic-platform/region-fix-20261129-183737`。
+- 线上验收：`Lapinjärvi` 总览有数据，Helsinki/Kouvola 返回明确的空指标结果；监控接口仍返回 2,271 个拍摄角度，WebSocket 可收到 JPEG 帧。
+- `go-traffic-platform`、`nginx`、`sub2api` 均为 `active`；Sub2API 主进程仍为 PID `2539013`。
+
+### 2026-11-29 区域筛选与满宽布局发布
+
+- 发布提交：`2a99fe19fe0d58ace91e88af97045efc305699d1`，GitHub `main` 与服务器发布基线一致。
+- 部署时间：2026-11-29 10:29（Asia/Shanghai）。
+- Linux 后端已安装到 `/opt/go-traffic-platform/server`，SHA-256：`D287416AF4DF41C9EC0476284C77BDD9894476F21FC185ADE1DB59B4E8E635C0`。
+- 前端静态文件已同步到 `/var/www/traffic-platform`，公开资源为 `index-8YaBdWLM.js` 和 `index-Gs4ABJHi.css`。
+- 发布前备份：`/var/backups/traffic-platform/deploy-20261129-102409`，包含旧二进制、旧前端、systemd/Nginx 配置和 SQLite 状态库副本。
+- 本次只替换交通平台后端和前端静态文件，保留服务器现有的交通源、监控画面、FFmpeg 回放配置和 Nginx WebSocket 转发；没有修改 Sub2API。
+- 公开验收：`/api/health`、`/api/dashboard/regions`、区域总览、趋势、监测点排行、告警和 `/api/traffic/weathercams` 均返回 200；监控接口验收时返回 2,271 个拍摄角度。
+- 服务状态：`go-traffic-platform`、`nginx`、`sub2api` 均为 `active`；Sub2API 主进程发布前后保持 PID `2539013`。
+
 ### 2026-11-28 监控画面云端恢复
 
 - 公网地址：`https://key123456.online/monitoring`。北京时间 13:58 完成浏览器验收。

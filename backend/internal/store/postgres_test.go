@@ -94,7 +94,7 @@ func TestPostgresIntegrationPersistenceAndIdempotency(t *testing.T) {
 	}
 	first.seedAlerts(time.Now().UTC())
 	now := time.Now().UTC().Truncate(time.Minute)
-	event := model.Event{ID: "sensor-001", IntersectionID: "A-101", EventTime: now, VehicleCount: 18, AvgSpeed: 26.5, Source: "sensor"}
+	event := model.Event{ID: "sensor-001", IntersectionID: "A-101", EventTime: now, VehicleCount: 18, AvgSpeed: 26.5, Source: "sensor", WindowSeconds: 300, MeasurementKind: "rate"}
 	if _, inserted := first.AddEvent(event); !inserted {
 		t.Fatal("first event must be inserted")
 	}
@@ -126,6 +126,11 @@ func TestPostgresIntegrationPersistenceAndIdempotency(t *testing.T) {
 	if statusAfter.Storage != "PostgreSQL" || statusAfter.TotalEvents != 2 {
 		t.Fatalf("postgres records were not restored: %+v", statusAfter)
 	}
+	for _, restored := range second.events {
+		if restored.ID == event.ID && (restored.WindowSeconds != event.WindowSeconds || restored.MeasurementKind != event.MeasurementKind) {
+			t.Fatalf("observation window metadata was lost after restart: %+v", restored)
+		}
+	}
 	if statusAfter.ImportTotal == 0 || statusAfter.AggregationRuns == 0 {
 		t.Fatalf("operational records were not restored: %+v", statusAfter)
 	}
@@ -145,6 +150,37 @@ func TestPostgresIntegrationPersistenceAndIdempotency(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM raw_traffic_events WHERE source='sensor' AND source_event_id='sensor-001'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("event idempotency was not persisted: count=%d err=%v", count, err)
 	}
+	raw := event
+	raw.VehicleCount = 21
+	raw.AvgSpeed = 33
+	raw.MeasurementKind = "raw"
+	second.AddEvents([]model.Event{raw})
+	third, err := Open("", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRaw := func(s *Store) {
+		t.Helper()
+		for _, restored := range s.events {
+			if restored.ID == raw.ID && restored.Source == raw.Source {
+				if restored.VehicleCount != 21 || restored.AvgSpeed != 33 || restored.WindowSeconds != 300 || restored.MeasurementKind != "raw" {
+					t.Fatalf("authoritative raw upgrade was not retained: %+v", restored)
+				}
+				return
+			}
+		}
+		t.Fatal("raw event missing after restart")
+	}
+	assertRaw(third)
+	conflictingRaw := raw
+	conflictingRaw.VehicleCount = 999
+	conflictingRaw.AvgSpeed = 1
+	third.AddEvents([]model.Event{conflictingRaw})
+	fourth, err := Open("", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRaw(fourth)
 }
 
 func TestPostgresIntegrationDemoDisabledEmptyDatabase(t *testing.T) {
@@ -271,6 +307,7 @@ func TestPostgresMigrationDraftMatchesRuntimeSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	required := map[string][]string{
+		"raw_traffic_events":    {"window_seconds", "measurement_kind"},
 		"alerts":                {"intersection_name"},
 		"import_jobs":           {"progress", "error_message"},
 		"aggregation_task_runs": {"duration_ms"},

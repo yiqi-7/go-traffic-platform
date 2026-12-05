@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -244,7 +245,7 @@ func newHandlerWithWeathercamReplaySources(s *store.Store, cameras *source.Camer
 			return
 		}
 		refreshSourceStatus()
-		respond(w, r, http.StatusOK, "success", map[string]any{"status": digitraffic.Status(), "snapshot": digitraffic.Snapshot(), "semantics": "Fintraffic / digitraffic.fi，CC BY 4.0。固定5分钟车辆数由官方流率（辆/小时）÷12折算并取整；速度单位km/h；平台拥堵分数由规则推算，非官方指数。"})
+		respond(w, r, http.StatusOK, "success", map[string]any{"status": digitraffic.Status(), "snapshot": digitraffic.Snapshot(), "semantics": "Fintraffic / digitraffic.fi，CC BY 4.0。窗口车辆数按官方流率（辆/小时）乘以实际观测窗口时长（小时）换算并取整；速度单位 km/h；平台拥堵分数由规则推算，非官方指数。"})
 	})
 	if serveFrontend(mux) == "" {
 		mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
@@ -340,7 +341,28 @@ func newHandlerWithWeathercamReplaySources(s *store.Store, cameras *source.Camer
 		respond(w, r, http.StatusOK, "success", map[string]any{"status": hangzhou.Status(), "snapshot": hangzhou.Snapshot(), "semantics": "杭州官方城市拥堵指数；不包含车辆数、平均速度或内部路口 ID"})
 	})
 	mux.HandleFunc("GET /api/dashboard/overview", func(w http.ResponseWriter, r *http.Request) {
-		respond(w, r, http.StatusOK, "success", s.Overview())
+		respond(w, r, http.StatusOK, "success", s.OverviewFiltered(strings.TrimSpace(r.URL.Query().Get("region"))))
+	})
+	mux.HandleFunc("GET /api/dashboard/regions", func(w http.ResponseWriter, r *http.Request) {
+		regionSet := make(map[string]struct{})
+		regions := make([]string, 0)
+		addRegion := func(value string) {
+			value = strings.TrimSpace(value)
+			if value == "" {
+				return
+			}
+			key := strings.ToLower(value)
+			if _, exists := regionSet[key]; exists {
+				return
+			}
+			regionSet[key] = struct{}{}
+			regions = append(regions, value)
+		}
+		for _, value := range s.Regions() {
+			addRegion(value)
+		}
+		sort.Strings(regions)
+		respond(w, r, http.StatusOK, "success", map[string]any{"regions": regions})
 	})
 	mux.HandleFunc("GET /api/dashboard/trend", func(w http.ResponseWriter, r *http.Request) {
 		start, err := queryTime(r, "startTime")
@@ -358,11 +380,12 @@ func newHandlerWithWeathercamReplaySources(s *store.Store, cameras *source.Camer
 			return
 		}
 		intersectionID := strings.TrimSpace(r.URL.Query().Get("intersectionId"))
+		region := strings.TrimSpace(r.URL.Query().Get("region"))
 		if intersectionID != "" && !s.HasIntersection(intersectionID) {
 			respondError(w, r, http.StatusBadRequest, "UNKNOWN_INTERSECTION", "intersectionId 不存在于监测路口")
 			return
 		}
-		respond(w, r, http.StatusOK, "success", s.TrendFiltered(model.TrendQuery{Range: r.URL.Query().Get("range"), Metric: r.URL.Query().Get("metric"), Interval: r.URL.Query().Get("interval"), IntersectionID: intersectionID, StartTime: start, EndTime: end}))
+		respond(w, r, http.StatusOK, "success", s.TrendFiltered(model.TrendQuery{Range: r.URL.Query().Get("range"), Metric: r.URL.Query().Get("metric"), Interval: r.URL.Query().Get("interval"), IntersectionID: intersectionID, Region: region, StartTime: start, EndTime: end}))
 	})
 	mux.HandleFunc("GET /api/dashboard/intersections/top", func(w http.ResponseWriter, r *http.Request) {
 		start, err := queryTime(r, "startTime")
@@ -383,7 +406,7 @@ func newHandlerWithWeathercamReplaySources(s *store.Store, cameras *source.Camer
 		if limit > 100 {
 			limit = 100
 		}
-		respond(w, r, http.StatusOK, "success", s.TopIntersectionsFiltered(limit, start, end))
+		respond(w, r, http.StatusOK, "success", s.TopIntersectionsFiltered(limit, start, end, strings.TrimSpace(r.URL.Query().Get("region"))))
 	})
 
 	mux.HandleFunc("GET /api/alerts", func(w http.ResponseWriter, r *http.Request) {
@@ -401,7 +424,7 @@ func newHandlerWithWeathercamReplaySources(s *store.Store, cameras *source.Camer
 			respondError(w, r, http.StatusBadRequest, "INVALID_TIME_RANGE", "endTime 必须晚于 startTime")
 			return
 		}
-		items := s.ListAlertsFiltered(r.URL.Query().Get("level"), r.URL.Query().Get("status"), start, end)
+		items := s.ListAlertsFiltered(r.URL.Query().Get("level"), r.URL.Query().Get("status"), start, end, strings.TrimSpace(r.URL.Query().Get("region")))
 		respondPaged(w, r, items, "page", "pageSize")
 	})
 	mux.HandleFunc("PATCH /api/alerts/", func(w http.ResponseWriter, r *http.Request) {
@@ -915,7 +938,7 @@ func syncTrafficSource(ctx context.Context, s *store.Store, client *source.Clien
 }
 
 func externalSourceStatus(status source.Status) model.ExternalSourceStatus {
-	return model.ExternalSourceStatus{Name: status.Name, Kind: status.Kind, Configured: status.Configured, Enabled: status.Enabled, Healthy: status.Healthy, LastSuccessAt: status.LastSuccessAt, LastError: status.LastError, RecordsObserved: status.RecordsObserved, RecordsInserted: status.RecordsInserted, RecordsDuplicate: status.RecordsDuplicate, RecordsRejected: status.RecordsRejected, LastAttemptAt: status.LastAttemptAt}
+	return model.ExternalSourceStatus{Name: status.Name, Kind: status.Kind, Configured: status.Configured, Enabled: status.Enabled, Healthy: status.Healthy, SyncState: status.SyncState, StationsTotal: status.StationsTotal, StationsAvailable: status.StationsAvailable, StationFailures: append([]model.StationSyncFailure(nil), status.StationFailures...), LastSuccessAt: status.LastSuccessAt, LastError: status.LastError, RecordsObserved: status.RecordsObserved, RecordsInserted: status.RecordsInserted, RecordsDuplicate: status.RecordsDuplicate, RecordsRejected: status.RecordsRejected, LastAttemptAt: status.LastAttemptAt}
 }
 
 func isEnvTrue(name string) bool {

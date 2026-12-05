@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { DigitrafficTraffic } from '../types'
-import { directionalSplits } from './directionalSplit'
+import { directionalSplits, directionalSyncStatus } from './directionalSplit'
 import './DirectionalBalance.css'
 
 const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false })
 const calendar = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' })
 const windowLabel = (start: number, end: number) => `${calendar.format(start)} ${clock.format(start)}–${clock.format(end)}`
+const syncLabel = (value?: string) => {
+  const timestamp = value ? Date.parse(value) : NaN
+  return Number.isFinite(timestamp) ? `最近同步 ${calendar.format(timestamp)} ${clock.format(timestamp)} · 北京时间` : ''
+}
 
-export function DirectionalBalance({ refreshKey, source }: { refreshKey: number; source: string | null }) {
+export function DirectionalBalance({ refreshKey, source, region = '' }: { refreshKey: number; source: string | null; region?: string }) {
   const [data, setData] = useState<DigitrafficTraffic | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
-  const supported = source === 'digitraffic-lapinjarvi'
+  const supported = Boolean(source && (source.toLocaleLowerCase().startsWith('digitraffic-') || source.toLocaleLowerCase().includes('digitraffic')))
 
   useEffect(() => {
     let current = true
@@ -25,19 +29,18 @@ export function DirectionalBalance({ refreshKey, source }: { refreshKey: number;
     return () => { current = false }
   }, [refreshKey, supported])
 
-  const rows = supported && data ? directionalSplits(data.snapshot) : []
+  const allRows = supported && data ? directionalSplits(data.snapshot) : []
+  const rows = supported && data ? directionalSplits(data.snapshot, region) : []
   const now = Date.now()
-  const expired = rows.some((row) => row.windowEnd !== undefined && now - row.windowEnd > 600_000)
-  const future = rows.some((row) => row.windowEnd !== undefined && row.windowEnd > now + 60_000)
-  const unavailable = failed || Boolean(data?.status.lastError) || Boolean(data && !data.status.healthy)
+  const sync = directionalSyncStatus(rows, allRows, data?.status, failed, now)
   const commonWindow = rows.length > 0 && rows[0].windowStart !== undefined && rows.every((row) => row.windowStart === rows[0].windowStart && row.windowEnd === rows[0].windowEnd)
-  const emptyMessage = source === null ? '正在确认数据来源' : !supported ? '当前来源未提供双向观测' : failed ? '占比读取失败，请使用顶部刷新重试' : data && !data.status.enabled ? '双向观测来源未启用' : data && !data.status.configured ? '双向观测来源未配置' : unavailable ? '双向观测获取异常，请使用顶部刷新重试' : loading ? '正在读取双向观测' : '等待双向观测'
-  const statusMessage = future ? '部分观测时间异常' : expired ? '最近记录已过期' : unavailable ? '更新失败，保留最近记录' : ''
+  const emptyMessage = loading ? '正在读取双向观测' : failed ? '数据读取失败，当前没有可显示的最近观测' : region && data && rows.length === 0 ? '该区域暂无可用监测点' : '暂无双向观测'
+  const statusMessage = supported && data ? sync.message : ''
 
   return <section className="direction-balance" aria-labelledby="direction-balance-title" aria-busy={loading || undefined}>
     <h2 id="direction-balance-title">双向车流分布</h2>
     {rows.length === 0 ? <p className="direction-balance-empty" role="status">{emptyMessage}</p> : <>
-      <ul className="direction-balance-list">
+      <ul className="direction-balance-list" tabIndex={0} aria-label="各监测点双向车流分布">
         {rows.map((row) => {
           const first = row.station.direction1 || '方向 1'
           const second = row.station.direction2 || '方向 2'
@@ -55,8 +58,9 @@ export function DirectionalBalance({ refreshKey, source }: { refreshKey: number;
         })}
       </ul>
       <footer className="direction-balance-footer">
-        {statusMessage && <span className="direction-balance-warning" role="status">{statusMessage}</span>}
-        <span>{commonWindow ? `${windowLabel(rows[0].windowStart!, rows[0].windowEnd!)} · 北京时间` : '各监测点独立计算 · 北京时间'}</span>
+        {statusMessage && <span className={`direction-balance-sync ${sync.warning ? 'direction-balance-warning' : ''}`} role="status">{statusMessage}</span>}
+        {commonWindow && <span>观测窗口 {windowLabel(rows[0].windowStart!, rows[0].windowEnd!)} · 北京时间</span>}
+        {data?.status.lastSuccessAt && <span>{syncLabel(data.status.lastSuccessAt)}</span>}
       </footer>
     </>}
   </section>

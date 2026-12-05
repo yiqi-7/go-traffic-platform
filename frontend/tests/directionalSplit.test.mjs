@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { directionalSplits } from '../src/components/directionalSplit.ts'
+import { countFreshDirectionalSplits, directionalSplits, directionalSyncMessage } from '../src/components/directionalSplit.ts'
 
 const base = Date.parse('2026-11-28T05:00:00Z')
 const event = (stationId, direction, flowRateKplH, offset = 0) => ({
@@ -49,9 +49,43 @@ test('invalid flow values are not silently counted as zero', () => {
   }
 })
 
-test('invalid timestamps and non-five-minute windows are not comparable', () => {
-  for (const windowEnd of ['invalid', new Date(base + 600_000).toISOString()]) {
-    const events = [event(23014, 1, 5), event(23014, 2, 4)].map((item) => ({ ...item, windowEnd }))
-    assert.equal(directionalSplits(snapshot(events))[0].state, 'missing')
-  }
+test('invalid timestamps are not comparable, while longer source windows remain valid', () => {
+  const invalid = [event(23014, 1, 5), event(23014, 2, 4)].map((item) => ({ ...item, windowEnd: 'invalid' }))
+  assert.equal(directionalSplits(snapshot(invalid))[0].state, 'missing')
+  const hourly = [event(23014, 1, 5), event(23014, 2, 4)].map((item) => ({ ...item, windowEnd: new Date(base + 3_600_000).toISOString() }))
+  assert.equal(directionalSplits(snapshot(hourly))[0].firstPercent, 5 / 9 * 100)
+})
+
+test('partial station failure reports fresh station count instead of total source failure', () => {
+  const rows = directionalSplits(snapshot([
+    event(23014, 1, 7), event(23014, 2, 3),
+    event(23015, 1, 100), event(23015, 2, 300),
+  ], [23014, 23015, 23016]))
+  const counts = countFreshDirectionalSplits(rows, base + 300_000)
+  assert.deepEqual(counts, { available: 2, total: 3 })
+  assert.equal(directionalSyncMessage(counts, counts), '部分更新 · 2/3 个监测站有新观测')
+})
+
+test('regional health is not degraded by a failed station in another region', () => {
+  assert.equal(directionalSyncMessage({ available: 2, total: 2 }, { available: 2, total: 3 }), '本区域 2 个监测站已更新 · 其他区域 1 个站点暂不可用')
+})
+
+test('zero-flow windows are fresh observations; stale, future, missing and invalid windows are not', () => {
+  const rows = directionalSplits(snapshot([
+    event(23014, 1, 0), event(23014, 2, 0),
+    ...[event(23015, 1, 2, -3_600_000), event(23015, 2, 2, -3_600_000)],
+    event(23016, 1, 1, 300_000), event(23016, 2, 1, 300_000),
+    { ...event(23017, 1, 1), windowStart: 'invalid' }, event(23017, 2, 1),
+  ], [23014, 23015, 23016, 23017, 23018]))
+  const counts = countFreshDirectionalSplits(rows, base + 300_000)
+  assert.deepEqual(counts, { available: 1, total: 5 })
+  assert.equal(directionalSyncMessage(counts, counts), '部分更新 · 1/5 个监测站有新观测')
+})
+
+test('when no station has fresh observations, preserve the latest records with an explicit count', () => {
+  assert.equal(directionalSyncMessage({ available: 0, total: 4 }, { available: 0, total: 4 }), '更新未完成 · 保留最近记录（0/4 个监测站有新观测）')
+})
+
+test('failed refresh states that the last observations remain visible', () => {
+  assert.equal(directionalSyncMessage({ available: 2, total: 2 }, { available: 2, total: 2 }, true), '数据接口暂不可用 · 仍显示最近观测')
 })

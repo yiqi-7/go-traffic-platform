@@ -24,7 +24,7 @@ func registerDigitrafficStations(s *store.Store, stations []source.DigitrafficSt
 }
 
 func syncDigitraffic(ctx context.Context, s *store.Store, client *source.DigitrafficClient) {
-	pollCtx, cancel := context.WithTimeout(ctx, 4*client.Config().Timeout+time.Second)
+	pollCtx, cancel := context.WithTimeout(ctx, time.Duration(2*len(client.Config().StationIDs))*client.Config().Timeout+time.Second)
 	defer cancel()
 	snapshot, err := client.Sync(pollCtx)
 	if err == nil {

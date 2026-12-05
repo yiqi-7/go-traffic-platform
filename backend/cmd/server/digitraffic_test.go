@@ -91,7 +91,7 @@ func TestDigitrafficSyncAndPublicAPIPreserveProvenanceAndIdempotence(t *testing.
 	if err := json.Unmarshal(providerResponse.Data, &provider); err != nil {
 		t.Fatal(err)
 	}
-	if len(provider.Snapshot.Stations) != 2 || len(provider.Snapshot.Events) != 4 || !strings.Contains(provider.Semantics, "÷12") || provider.Snapshot.Stations[0].TMSNumber != 14 {
+	if len(provider.Snapshot.Stations) != 2 || len(provider.Snapshot.Events) != 4 || !strings.Contains(provider.Semantics, "实际观测窗口") || provider.Snapshot.Stations[0].TMSNumber != 14 {
 		t.Fatalf("provider API lost metadata/semantics: %s", providerResponse.Data)
 	}
 	for _, item := range provider.Snapshot.Events {
@@ -123,9 +123,10 @@ func TestDigitrafficSyncAndPublicAPIPreserveProvenanceAndIdempotence(t *testing.
 	if err := json.Unmarshal(statusResponse.Data, &status); err != nil {
 		t.Fatal(err)
 	}
-	if status.ActiveMetricSource != source.DigitrafficSourceName || status.DemoEnabled || len(status.ExternalSources) != 1 || status.ExternalSources[0].RecordsInserted != 4 {
+	if status.ActiveMetricSource != source.DigitrafficSourceName || status.DemoEnabled || len(status.ExternalSources) != 1 || status.ExternalSources[0].RecordsInserted != 4 || status.ExternalSources[0].SyncState != "ok" || status.ExternalSources[0].StationsTotal != 2 || status.ExternalSources[0].StationsAvailable != 2 || len(status.ExternalSources[0].StationFailures) != 0 {
 		t.Fatalf("status API missing real provenance: %s", statusResponse.Data)
 	}
+	lastSuccess := *provider.Status.LastSuccessAt
 
 	failUpstream.Store(true)
 	syncDigitraffic(context.Background(), platformStore, client)
@@ -133,8 +134,15 @@ func TestDigitrafficSyncAndPublicAPIPreserveProvenanceAndIdempotence(t *testing.
 	if err := json.Unmarshal(failed.Data, &provider); err != nil {
 		t.Fatal(err)
 	}
-	if provider.Status.Healthy || provider.Status.LastError == "" || len(provider.Snapshot.Events) != 4 || platformStore.DataStatus().TotalEvents != 4 {
+	if provider.Status.Healthy || provider.Status.SyncState != "failed" || provider.Status.StationsTotal != 2 || provider.Status.StationsAvailable != 0 || len(provider.Status.StationFailures) != 2 || provider.Status.LastError == "" || len(provider.Snapshot.Events) != 4 || platformStore.DataStatus().TotalEvents != 4 || provider.Status.LastSuccessAt == nil || !provider.Status.LastSuccessAt.Equal(lastSuccess) {
 		t.Fatalf("failure should retain snapshot without inventing new observations: %s", failed.Data)
+	}
+	failedStatusResponse := assertJSONStatus(t, api, http.MethodGet, "/api/admin/data-status", nil, http.StatusOK, http.Header{}, nil)
+	if err := json.Unmarshal(failedStatusResponse.Data, &status); err != nil {
+		t.Fatal(err)
+	}
+	if len(status.ExternalSources) != 1 || status.ExternalSources[0].SyncState != "failed" || status.ExternalSources[0].StationsAvailable != 0 || len(status.ExternalSources[0].StationFailures) != 2 {
+		t.Fatalf("admin status mapping lost the failed station sync details: %s", failedStatusResponse.Data)
 	}
 	reopened, err := store.Open(path, "")
 	if err != nil {

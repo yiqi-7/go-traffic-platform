@@ -2,6 +2,8 @@
 
 一个面向交通运营分析的端到端 MVP：接收交通事件，按时间窗口计算指标，生成异常告警，并通过分析看板和运营后台呈现结果。
 
+线上站点：[https://key123456.online/](https://key123456.online/) · [打开运行总览](https://key123456.online/dashboard)
+
 ## 当前交付范围
 
 - Go 标准库 HTTP API：事件接入、CSV 导入、总览、趋势、路口排行、告警、任务记录和数据源状态。
@@ -75,9 +77,10 @@ npm run dev
 | POST | `/api/traffic/events` | 接入单条交通事件 |
 | POST | `/api/traffic/import` | 上传 CSV 并创建导入任务 |
 | GET | `/api/dashboard/overview` | 总览指标 |
-| GET | `/api/dashboard/trend` | 趋势数据，支持 `range`、`metric` |
-| GET | `/api/dashboard/intersections/top` | 路口排行 |
-| GET | `/api/alerts` | 告警列表，支持 `level`、`status` |
+| GET | `/api/dashboard/regions` | 当前可用监控区域 |
+| GET | `/api/dashboard/trend` | 趋势数据，支持 `range`、`metric`、`region` |
+| GET | `/api/dashboard/intersections/top` | 路口排行，支持 `region` |
+| GET | `/api/alerts` | 告警列表，支持 `level`、`status`、`region` |
 | PATCH | `/api/alerts/:id/acknowledge` | 确认告警 |
 | PATCH | `/api/alerts/:id/resolve` | 处理告警 |
 | GET | `/api/admin/import-jobs` | 导入任务列表 |
@@ -119,7 +122,7 @@ docker compose up --build
 
 生产服务模板位于 deploy/go-traffic-platform.service，默认监听 127.0.0.1:8081。公开域名、线上版本和发布结果以 docs/deployment.md 中的实时验证记录为准。
 
-当前生产站点：[https://key123456.online/](https://key123456.online/)。2026-11-25 已完成 `v1.0.0` 上线、SQLite 重启恢复、公网页面与 API 验收；详细发布记录见 [部署与回滚](docs/deployment.md)。
+当前生产站点：[https://key123456.online/](https://key123456.online/)，运行总览位于 `/dashboard`。服务器信息和发布记录见 [部署与回滚](docs/deployment.md)。
 
 ## 数据源与真实数据接入
 
@@ -186,6 +189,20 @@ TRAFFIC_SOURCE_TIMEOUT=10s
 - [当前验证记录](docs/verification.md)
 - [部署与回滚](docs/deployment.md)
 - [PRD](Go交通数据分析与可视化平台_项目总览_V1.1.md)
+
+## 已知问题与待解决
+
+### 前端冗余文案治理（进行中）
+
+部分页面曾同时展示标题、来源状态、更新时间、卡片说明和详情解释，导致同一信息重复出现，增加阅读负担。当前已完成运行总览、交通趋势、监控画面、数据来源及运营后台的第一轮精简；后续仍需将规则固化到组件评审和发布验收中：
+
+- 同一信息只在一个可见层级出现：标题、状态、卡片或详情择一。
+- 状态提示只保留当前状态和必要的恢复动作。
+- 数据口径、来源和操作帮助默认收起，同时保留无障碍文本。
+- 时间、区域、来源等字段避免在同屏重复。
+- 每次 UI 变更完成桌面/移动端截图、`npm run build`、`git diff --check` 和 Impeccable 检查。
+
+验收标准：页面首屏能在几秒内识别当前任务和下一步操作；异常状态可见且能恢复；必要的数据来源和口径仍可追溯。
 
 ## 后续可选工作
 

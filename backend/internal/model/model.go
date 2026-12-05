@@ -3,12 +3,14 @@ package model
 import "time"
 
 type Event struct {
-	ID             string    `json:"id"`
-	IntersectionID string    `json:"intersectionId"`
-	EventTime      time.Time `json:"eventTime"`
-	VehicleCount   int       `json:"vehicleCount"`
-	AvgSpeed       float64   `json:"avgSpeed"`
-	Source         string    `json:"source"`
+	ID              string    `json:"id"`
+	IntersectionID  string    `json:"intersectionId"`
+	EventTime       time.Time `json:"eventTime"`
+	VehicleCount    int       `json:"vehicleCount"`
+	AvgSpeed        float64   `json:"avgSpeed"`
+	Source          string    `json:"source"`
+	WindowSeconds   int       `json:"windowSeconds,omitempty"`
+	MeasurementKind string    `json:"measurementKind,omitempty"`
 }
 
 type AggregatePoint struct {
@@ -30,6 +32,7 @@ type Intersection struct {
 }
 
 type IntersectionSummary struct {
+	WindowSeconds   int     `json:"windowSeconds,omitempty"`
 	Rank            int     `json:"rank"`
 	IntersectionID  string  `json:"intersectionId"`
 	Name            string  `json:"name"`
@@ -99,18 +102,29 @@ type DataSourceSummary struct {
 // separate from DataSourceSummary because camera metadata sources do not
 // create traffic metric events.
 type ExternalSourceStatus struct {
-	Name             string     `json:"name"`
-	Kind             string     `json:"kind"`
-	Configured       bool       `json:"configured"`
-	Enabled          bool       `json:"enabled"`
-	Healthy          bool       `json:"healthy"`
-	LastSuccessAt    *time.Time `json:"lastSuccessAt,omitempty"`
-	LastError        string     `json:"lastError,omitempty"`
-	RecordsObserved  int        `json:"recordsObserved"`
-	RecordsInserted  int        `json:"recordsInserted"`
-	RecordsDuplicate int        `json:"recordsDuplicate"`
-	RecordsRejected  int        `json:"recordsRejected"`
-	LastAttemptAt    *time.Time `json:"lastAttemptAt,omitempty"`
+	Name              string               `json:"name"`
+	Kind              string               `json:"kind"`
+	Configured        bool                 `json:"configured"`
+	Enabled           bool                 `json:"enabled"`
+	Healthy           bool                 `json:"healthy"`
+	SyncState         string               `json:"syncState,omitempty"`
+	StationsTotal     int                  `json:"stationsTotal"`
+	StationsAvailable int                  `json:"stationsAvailable"`
+	StationFailures   []StationSyncFailure `json:"stationFailures,omitempty"`
+	LastSuccessAt     *time.Time           `json:"lastSuccessAt,omitempty"`
+	LastError         string               `json:"lastError,omitempty"`
+	RecordsObserved   int                  `json:"recordsObserved"`
+	RecordsInserted   int                  `json:"recordsInserted"`
+	RecordsDuplicate  int                  `json:"recordsDuplicate"`
+	RecordsRejected   int                  `json:"recordsRejected"`
+	LastAttemptAt     *time.Time           `json:"lastAttemptAt,omitempty"`
+}
+
+// StationSyncFailure describes a configured station that did not contribute
+// a complete, fresh observation during the latest provider sync.
+type StationSyncFailure struct {
+	StationID int    `json:"stationId"`
+	Reason    string `json:"reason"`
 }
 
 type DataStatus struct {
@@ -153,6 +167,8 @@ type AggregationRun struct {
 }
 
 type Overview struct {
+	WindowSeconds   int                 `json:"windowSeconds,omitempty"`
+	CountNormalized bool                `json:"countNormalized,omitempty"`
 	TotalVehicles   int                 `json:"totalVehicles"`
 	ActiveAlerts    int                 `json:"activeAlerts"`
 	AvgSpeed        float64             `json:"avgSpeed"`
@@ -172,12 +188,13 @@ type TrendPoint struct {
 }
 
 type TrendResponse struct {
-	Metric    string       `json:"metric"`
-	Range     string       `json:"range"`
-	Points    []TrendPoint `json:"points"`
-	Delta     float64      `json:"delta"`
-	Unit      string       `json:"unit"`
-	UpdatedAt time.Time    `json:"updatedAt"`
+	IntervalSeconds int          `json:"intervalSeconds"`
+	Metric          string       `json:"metric"`
+	Range           string       `json:"range"`
+	Points          []TrendPoint `json:"points"`
+	Delta           float64      `json:"delta"`
+	Unit            string       `json:"unit"`
+	UpdatedAt       time.Time    `json:"updatedAt"`
 }
 
 // TrendQuery describes a completed-window trend request. StartTime and
@@ -187,6 +204,9 @@ type TrendQuery struct {
 	Metric         string
 	Interval       string
 	IntersectionID string
-	StartTime      *time.Time
-	EndTime        *time.Time
+	// Region filters by the normalized Intersection.Zone value. An empty
+	// region keeps the historical all-regions behaviour.
+	Region    string
+	StartTime *time.Time
+	EndTime   *time.Time
 }

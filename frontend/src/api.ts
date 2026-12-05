@@ -79,29 +79,32 @@ async function requestPage<T>(path: string): Promise<Page<T>> {
 }
 
 export const api = {
-  overview: () => request<Overview>('/dashboard/overview'),
+  regions: () => request<{ regions: string[] }>('/dashboard/regions').then((value) => value.regions ?? []),
+  overview: (region?: string) => request<Overview>(`/dashboard/overview${region ? `?region=${encodeURIComponent(region)}` : ''}`),
   dataStatus: () => request<DataStatus>('/admin/data-status'),
   digitraffic: () => request<DigitrafficTraffic>('/traffic/digitraffic'),
   weathercams: () => request<WeathercamTraffic>('/traffic/weathercams'),
-  trend: (range: string, metric: string, startTime?: string, endTime?: string, intersectionId?: string) => {
+  trend: (range: string, metric: string, startTime?: string, endTime?: string, intersectionId?: string, region?: string) => {
     const params = new URLSearchParams()
     params.append('range', range)
     params.append('metric', metric)
     if (startTime) params.append('startTime', startTime)
     if (endTime) params.append('endTime', endTime)
     if (intersectionId) params.append('intersectionId', intersectionId)
+    if (region) params.append('region', region)
     return request<Trend>(`/dashboard/trend?${params.toString()}`)
   },
   // The ranking page needs the complete observable set and paginates locally so
   // the rank remains global while users move between pages.
-  intersections: (limit = 0, startTime?: string, endTime?: string) => {
+  intersections: (limit = 0, startTime?: string, endTime?: string, region?: string) => {
     const params = new URLSearchParams()
     params.append('limit', String(limit))
     if (startTime) params.append('startTime', startTime)
     if (endTime) params.append('endTime', endTime)
+    if (region) params.append('region', region)
     return request<IntersectionSummary[]>(`/dashboard/intersections/top?${params.toString()}`).then((data) => data ?? [])
   },
-  alerts: (level = 'all', status = 'all', startTime?: string, endTime?: string, page?: number, pageSize?: number) => {
+  alerts: (level = 'all', status = 'all', startTime?: string, endTime?: string, page?: number, pageSize?: number, region?: string) => {
     const params = new URLSearchParams()
     params.append('level', level)
     params.append('status', status)
@@ -109,10 +112,12 @@ export const api = {
     if (endTime) params.append('endTime', endTime)
 	if (page) params.append('page', String(page))
 	if (pageSize) params.append('pageSize', String(pageSize))
+    if (region) params.append('region', region)
     return request<Alert[]>(`/alerts?${params.toString()}`).then((data) => data ?? [])
   },
-	alertsPage: (level = 'all', status = 'all', page = 1, pageSize = 20) => {
+  alertsPage: (level = 'all', status = 'all', page = 1, pageSize = 20, region?: string) => {
 		const params = new URLSearchParams({ level, status, page: String(page), pageSize: String(pageSize) })
+    if (region) params.append('region', region)
 		return requestPage<Alert>(`/alerts?${params.toString()}`)
 	},
   updateAlert: (id: number, status: 'acknowledge' | 'resolve', operator?: string, comment?: string) => {

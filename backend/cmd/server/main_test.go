@@ -101,6 +101,29 @@ func TestIntersectionsEndpointLimitZeroReturnsAllObservablePoints(t *testing.T) 
 	}
 }
 
+func TestDashboardRegionsExcludeWeathercamMunicipalities(t *testing.T) {
+	t.Setenv("DEMO_DATA", "true")
+	platformStore := store.New()
+	weathercam := &source.WeathercamClient{}
+	api := newHandlerWithWeathercamSources(platformStore, nil, weathercam, nil)
+	response := assertJSONStatus(t, api, http.MethodGet, "/api/dashboard/regions", nil, http.StatusOK, http.Header{}, nil)
+	var payload struct {
+		Regions []string `json:"regions"`
+	}
+	if err := json.Unmarshal(response.Data, &payload); err != nil {
+		t.Fatal(err)
+	}
+	want := platformStore.Regions()
+	if len(payload.Regions) != len(want) {
+		t.Fatalf("dashboard regions = %+v, want metric regions %+v", payload.Regions, want)
+	}
+	for index, region := range want {
+		if payload.Regions[index] != region {
+			t.Fatalf("dashboard regions = %+v, want metric regions %+v", payload.Regions, want)
+		}
+	}
+}
+
 type responseEnvelope struct {
 	Code       any             `json:"code"`
 	Message    string          `json:"message"`

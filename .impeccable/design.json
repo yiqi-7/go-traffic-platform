@@ -1,0 +1,553 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T13:21:16Z",
+  "title": "Design System: 潮汐交通运行分析",
+  "extensions": {
+    "colorMeta": {
+      "corporate-blue": {
+        "role": "primary",
+        "displayName": "企业蓝",
+        "tonalRamp": [
+          "oklch(15% 0.0726 265.6)",
+          "oklch(27% 0.1200 265.6)",
+          "oklch(38% 0.1488 265.6)",
+          "oklch(50% 0.1600 265.6)",
+          "oklch(61% 0.1505 265.6)",
+          "oklch(73% 0.1200 265.6)",
+          "oklch(84% 0.0771 265.6)",
+          "oklch(95% 0.0250 265.6)"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "深企业蓝",
+        "tonalRamp": [
+          "oklch(15% 0.0625 265.5)",
+          "oklch(27% 0.1033 265.5)",
+          "oklch(38% 0.1281 265.5)",
+          "oklch(50% 0.1378 265.5)",
+          "oklch(61% 0.1296 265.5)",
+          "oklch(73% 0.1033 265.5)",
+          "oklch(84% 0.0664 265.5)",
+          "oklch(95% 0.0216 265.5)"
+        ]
+      },
+      "slate-mist": {
+        "role": "neutral",
+        "displayName": "浅灰蓝画布",
+        "tonalRamp": [
+          "oklch(15% 0.0015 247.9)",
+          "oklch(27% 0.0026 247.9)",
+          "oklch(38% 0.0032 247.9)",
+          "oklch(50% 0.0034 247.9)",
+          "oklch(61% 0.0032 247.9)",
+          "oklch(73% 0.0026 247.9)",
+          "oklch(84% 0.0016 247.9)",
+          "oklch(95% 0.0005 247.9)"
+        ]
+      },
+      "card-white": {
+        "role": "neutral",
+        "displayName": "白色面板",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.9)",
+          "oklch(27% 0.0000 89.9)",
+          "oklch(38% 0.0000 89.9)",
+          "oklch(50% 0.0000 89.9)",
+          "oklch(61% 0.0000 89.9)",
+          "oklch(73% 0.0000 89.9)",
+          "oklch(84% 0.0000 89.9)",
+          "oklch(95% 0.0000 89.9)"
+        ]
+      },
+      "surface-muted": {
+        "role": "neutral",
+        "displayName": "内嵌浅灰",
+        "tonalRamp": [
+          "oklch(15% 0.0031 247.9)",
+          "oklch(27% 0.0051 247.9)",
+          "oklch(38% 0.0064 247.9)",
+          "oklch(50% 0.0069 247.9)",
+          "oklch(61% 0.0064 247.9)",
+          "oklch(73% 0.0051 247.9)",
+          "oklch(84% 0.0033 247.9)",
+          "oklch(95% 0.0011 247.9)"
+        ]
+      },
+      "surface-inset": {
+        "role": "neutral",
+        "displayName": "轨道灰",
+        "tonalRamp": [
+          "oklch(15% 0.0057 255.5)",
+          "oklch(27% 0.0095 255.5)",
+          "oklch(38% 0.0117 255.5)",
+          "oklch(50% 0.0126 255.5)",
+          "oklch(61% 0.0119 255.5)",
+          "oklch(73% 0.0095 255.5)",
+          "oklch(84% 0.0061 255.5)",
+          "oklch(95% 0.0020 255.5)"
+        ]
+      },
+      "text-strong": {
+        "role": "neutral",
+        "displayName": "深墨文字",
+        "tonalRamp": [
+          "oklch(15% 0.0181 265.8)",
+          "oklch(27% 0.0299 265.8)",
+          "oklch(38% 0.0370 265.8)",
+          "oklch(50% 0.0398 265.8)",
+          "oklch(61% 0.0375 265.8)",
+          "oklch(73% 0.0299 265.8)",
+          "oklch(84% 0.0192 265.8)",
+          "oklch(95% 0.0062 265.8)"
+        ]
+      },
+      "text-main": {
+        "role": "neutral",
+        "displayName": "正文石板",
+        "tonalRamp": [
+          "oklch(15% 0.0178 257.3)",
+          "oklch(27% 0.0294 257.3)",
+          "oklch(38% 0.0364 257.3)",
+          "oklch(50% 0.0392 257.3)",
+          "oklch(61% 0.0368 257.3)",
+          "oklch(73% 0.0294 257.3)",
+          "oklch(84% 0.0189 257.3)",
+          "oklch(95% 0.0061 257.3)"
+        ]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "次要石板灰",
+        "tonalRamp": [
+          "oklch(15% 0.0185 257.4)",
+          "oklch(27% 0.0305 257.4)",
+          "oklch(38% 0.0379 257.4)",
+          "oklch(50% 0.0407 257.4)",
+          "oklch(61% 0.0383 257.4)",
+          "oklch(73% 0.0305 257.4)",
+          "oklch(84% 0.0196 257.4)",
+          "oklch(95% 0.0064 257.4)"
+        ]
+      },
+      "border-soft": {
+        "role": "neutral",
+        "displayName": "容器描边",
+        "tonalRamp": [
+          "oklch(15% 0.0026 264.5)",
+          "oklch(27% 0.0044 264.5)",
+          "oklch(38% 0.0054 264.5)",
+          "oklch(50% 0.0058 264.5)",
+          "oklch(61% 0.0055 264.5)",
+          "oklch(73% 0.0044 264.5)",
+          "oklch(84% 0.0028 264.5)",
+          "oklch(95% 0.0009 264.5)"
+        ]
+      },
+      "border-strong": {
+        "role": "neutral",
+        "displayName": "控件描边",
+        "tonalRamp": [
+          "oklch(15% 0.0042 258.3)",
+          "oklch(27% 0.0070 258.3)",
+          "oklch(38% 0.0087 258.3)",
+          "oklch(50% 0.0093 258.3)",
+          "oklch(61% 0.0088 258.3)",
+          "oklch(73% 0.0070 258.3)",
+          "oklch(84% 0.0045 258.3)",
+          "oklch(95% 0.0015 258.3)"
+        ]
+      },
+      "action-blue": {
+        "role": "semantic",
+        "displayName": "焦点蓝",
+        "tonalRamp": [
+          "oklch(15% 0.0726 259.8)",
+          "oklch(27% 0.1200 259.8)",
+          "oklch(38% 0.1488 259.8)",
+          "oklch(50% 0.1600 259.8)",
+          "oklch(61% 0.1505 259.8)",
+          "oklch(73% 0.1200 259.8)",
+          "oklch(84% 0.0771 259.8)",
+          "oklch(95% 0.0250 259.8)"
+        ]
+      },
+      "confirm-green": {
+        "role": "semantic",
+        "displayName": "正向标记绿",
+        "tonalRamp": [
+          "oklch(15% 0.0677 162.5)",
+          "oklch(27% 0.1118 162.5)",
+          "oklch(38% 0.1386 162.5)",
+          "oklch(50% 0.1491 162.5)",
+          "oklch(61% 0.1403 162.5)",
+          "oklch(73% 0.1118 162.5)",
+          "oklch(84% 0.0718 162.5)",
+          "oklch(95% 0.0233 162.5)"
+        ]
+      },
+      "info-bg": {
+        "role": "semantic",
+        "displayName": "信息浅蓝底",
+        "tonalRamp": [
+          "oklch(15% 0.0064 254.6)",
+          "oklch(27% 0.0106 254.6)",
+          "oklch(38% 0.0132 254.6)",
+          "oklch(50% 0.0142 254.6)",
+          "oklch(61% 0.0133 254.6)",
+          "oklch(73% 0.0106 254.6)",
+          "oklch(84% 0.0068 254.6)",
+          "oklch(95% 0.0022 254.6)"
+        ]
+      },
+      "info-border": {
+        "role": "semantic",
+        "displayName": "信息蓝描边",
+        "tonalRamp": [
+          "oklch(15% 0.0259 254.1)",
+          "oklch(27% 0.0428 254.1)",
+          "oklch(38% 0.0531 254.1)",
+          "oklch(50% 0.0571 254.1)",
+          "oklch(61% 0.0537 254.1)",
+          "oklch(73% 0.0428 254.1)",
+          "oklch(84% 0.0275 254.1)",
+          "oklch(95% 0.0089 254.1)"
+        ]
+      },
+      "success-text": {
+        "role": "semantic",
+        "displayName": "深绿色状态文字",
+        "tonalRamp": [
+          "oklch(15% 0.0476 165.6)",
+          "oklch(27% 0.0787 165.6)",
+          "oklch(38% 0.0976 165.6)",
+          "oklch(50% 0.1049 165.6)",
+          "oklch(61% 0.0987 165.6)",
+          "oklch(73% 0.0787 165.6)",
+          "oklch(84% 0.0506 165.6)",
+          "oklch(95% 0.0164 165.6)"
+        ]
+      },
+      "success-bg": {
+        "role": "semantic",
+        "displayName": "成功浅绿底",
+        "tonalRamp": [
+          "oklch(15% 0.0094 166.1)",
+          "oklch(27% 0.0155 166.1)",
+          "oklch(38% 0.0192 166.1)",
+          "oklch(50% 0.0207 166.1)",
+          "oklch(61% 0.0195 166.1)",
+          "oklch(73% 0.0155 166.1)",
+          "oklch(84% 0.0100 166.1)",
+          "oklch(95% 0.0032 166.1)"
+        ]
+      },
+      "success-border": {
+        "role": "semantic",
+        "displayName": "成功描边",
+        "tonalRamp": [
+          "oklch(15% 0.0406 164.2)",
+          "oklch(27% 0.0671 164.2)",
+          "oklch(38% 0.0832 164.2)",
+          "oklch(50% 0.0895 164.2)",
+          "oklch(61% 0.0842 164.2)",
+          "oklch(73% 0.0671 164.2)",
+          "oklch(84% 0.0431 164.2)",
+          "oklch(95% 0.0140 164.2)"
+        ]
+      },
+      "warning-text": {
+        "role": "semantic",
+        "displayName": "深琥珀状态文字",
+        "tonalRamp": [
+          "oklch(15% 0.0566 46.2)",
+          "oklch(27% 0.0935 46.2)",
+          "oklch(38% 0.1159 46.2)",
+          "oklch(50% 0.1247 46.2)",
+          "oklch(61% 0.1173 46.2)",
+          "oklch(73% 0.0935 46.2)",
+          "oklch(84% 0.0601 46.2)",
+          "oklch(95% 0.0195 46.2)"
+        ]
+      },
+      "warning-bg": {
+        "role": "semantic",
+        "displayName": "警告浅黄底",
+        "tonalRamp": [
+          "oklch(15% 0.0097 95.3)",
+          "oklch(27% 0.0161 95.3)",
+          "oklch(38% 0.0199 95.3)",
+          "oklch(50% 0.0214 95.3)",
+          "oklch(61% 0.0201 95.3)",
+          "oklch(73% 0.0161 95.3)",
+          "oklch(84% 0.0103 95.3)",
+          "oklch(95% 0.0033 95.3)"
+        ]
+      },
+      "warning-border": {
+        "role": "semantic",
+        "displayName": "警告描边",
+        "tonalRamp": [
+          "oklch(15% 0.0697 91.6)",
+          "oklch(27% 0.1151 91.6)",
+          "oklch(38% 0.1426 91.6)",
+          "oklch(50% 0.1534 91.6)",
+          "oklch(61% 0.1444 91.6)",
+          "oklch(73% 0.1151 91.6)",
+          "oklch(84% 0.0739 91.6)",
+          "oklch(95% 0.0240 91.6)"
+        ]
+      },
+      "error-text": {
+        "role": "semantic",
+        "displayName": "深红状态文字",
+        "tonalRamp": [
+          "oklch(15% 0.0726 27.5)",
+          "oklch(27% 0.1200 27.5)",
+          "oklch(38% 0.1488 27.5)",
+          "oklch(50% 0.1600 27.5)",
+          "oklch(61% 0.1505 27.5)",
+          "oklch(73% 0.1200 27.5)",
+          "oklch(84% 0.0771 27.5)",
+          "oklch(95% 0.0250 27.5)"
+        ]
+      },
+      "error-bg": {
+        "role": "semantic",
+        "displayName": "错误浅红底",
+        "tonalRamp": [
+          "oklch(15% 0.0059 17.4)",
+          "oklch(27% 0.0097 17.4)",
+          "oklch(38% 0.0120 17.4)",
+          "oklch(50% 0.0129 17.4)",
+          "oklch(61% 0.0122 17.4)",
+          "oklch(73% 0.0097 17.4)",
+          "oklch(84% 0.0062 17.4)",
+          "oklch(95% 0.0020 17.4)"
+        ]
+      },
+      "error-border": {
+        "role": "semantic",
+        "displayName": "错误描边",
+        "tonalRamp": [
+          "oklch(15% 0.0269 18.3)",
+          "oklch(27% 0.0444 18.3)",
+          "oklch(38% 0.0551 18.3)",
+          "oklch(50% 0.0593 18.3)",
+          "oklch(61% 0.0558 18.3)",
+          "oklch(73% 0.0444 18.3)",
+          "oklch(84% 0.0285 18.3)",
+          "oklch(95% 0.0093 18.3)"
+        ]
+      },
+      "slate-on-muted": {
+        "role": "neutral",
+        "displayName": "灰底次要文字",
+        "tonalRamp": [
+          "oklch(15% 0.013 257.4)",
+          "oklch(27% 0.022 257.4)",
+          "oklch(38% 0.027 257.4)",
+          "oklch(50% 0.029 257.4)",
+          "oklch(61% 0.027 257.4)",
+          "oklch(73% 0.022 257.4)",
+          "oklch(84% 0.014 257.4)",
+          "oklch(95% 0.0045 257.4)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "heading": {
+        "displayName": "页面标题",
+        "purpose": "运营页面的 30px 主标题。"
+      },
+      "subheading": {
+        "displayName": "面板标题",
+        "purpose": "主要内容容器标题，20px/600。"
+      },
+      "body": {
+        "displayName": "正文",
+        "purpose": "长说明与普通正文，16px/1.65；本地字体栈，无外部字体依赖。"
+      },
+      "body-compact": {
+        "displayName": "紧凑正文",
+        "purpose": "表格和简短辅助说明，14px。"
+      },
+      "label": {
+        "displayName": "状态标签",
+        "purpose": "状态与紧凑数据标签，12px；保留完整语义文字。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "rest",
+        "value": "0 1px 2px rgba(15,23,42,.06)",
+        "purpose": "主要容器、主按钮与监控卡片的静止浅阴影。"
+      },
+      {
+        "name": "hover",
+        "value": "0 4px 12px rgba(15,23,42,.08)",
+        "purpose": "可交互按钮与监控卡片悬停；普通内容面板不强制上浮。"
+      },
+      {
+        "name": "focus",
+        "value": "outline: 2px solid #3b82f6; outline-offset: 2px",
+        "purpose": "可交互元素焦点环；不改变盒子尺寸。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "control",
+        "value": "150ms ease-out",
+        "purpose": "浅色控件与监控卡片状态过渡。"
+      },
+      {
+        "name": "chart",
+        "value": "160ms",
+        "purpose": "图表首次与更新动画；减少动态时禁用。"
+      },
+      {
+        "name": "hover-lift",
+        "value": "translateY(-2px)",
+        "purpose": "主按钮与监控卡片悬停上移上限；次级控件最多 1px。"
+      },
+      {
+        "name": "press",
+        "value": "scale(.98)",
+        "purpose": "按钮按下反馈，不应用于禁用状态。"
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "CSS 动画和过渡 .01ms；按钮、链接、监控卡片及图像 transform:none!important，覆盖普通、悬停和按下状态；scroll-behavior:auto；图表 animation:false。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow-actions-max",
+        "value": "470px"
+      },
+      {
+        "name": "empty-banner-max",
+        "value": "640px"
+      },
+      {
+        "name": "mobile-max",
+        "value": "800px"
+      },
+      {
+        "name": "overview-intermediate-max",
+        "value": "1040px"
+      },
+      {
+        "name": "desktop-compact-max",
+        "value": "1160px"
+      },
+      {
+        "name": "wide-min",
+        "value": "1441px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "主按钮",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "企业蓝主行动；上浮不超过 2px，保留按下和键盘焦点。",
+      "html": "<button class=\"ds-primary\" type=\"button\">确认操作</button>",
+      "css": ".ds-primary{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Microsoft YaHei\",sans-serif;transition:background 150ms ease-out,border-color 150ms ease-out,color 150ms ease-out,transform 150ms ease-out,box-shadow 150ms ease-out;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;font-size:14px;font-weight:500;color:#fff;background:var(--color-corporate-blue,#1e40af);border:1px solid transparent;border-radius:8px;box-shadow:0 1px 2px rgba(15,23,42,.06);cursor:pointer}.ds-primary:hover:not(:disabled){background:#1e3a8a;transform:translateY(-2px);box-shadow:0 4px 12px rgba(15,23,42,.08)}.ds-primary:active:not(:disabled){transform:scale(.98)}.ds-primary:disabled{color:#64748b;background:#f1f5f9;border-color:#e5e7eb;cursor:not-allowed;box-shadow:none;transform:none}.ds-primary:focus-visible{outline:2px solid var(--color-action-blue,#3b82f6);outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-primary,.ds-primary:hover,.ds-primary:active{transition-duration:.01ms!important;animation-duration:.01ms!important;transform:none!important}}"
+    },
+    {
+      "name": "次级按钮",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "用于次要操作和返回，不引入第二个主色。",
+      "html": "<button class=\"ds-secondary\" type=\"button\">返回列表</button>",
+      "css": ".ds-secondary{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Microsoft YaHei\",sans-serif;transition:background 150ms ease-out,border-color 150ms ease-out,color 150ms ease-out,transform 150ms ease-out,box-shadow 150ms ease-out;min-height:44px;padding:8px 16px;font-size:14px;font-weight:500;color:var(--text-main,#334155);border:1px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer}.ds-secondary:hover:not(:disabled){color:var(--color-corporate-blue,#1e40af);border-color:var(--color-corporate-blue,#1e40af);background:#f1f5f9;transform:translateY(-1px);box-shadow:0 4px 12px rgba(15,23,42,.08)}.ds-secondary:active:not(:disabled){transform:scale(.98)}.ds-secondary:disabled{opacity:.55;cursor:not-allowed;transform:none;box-shadow:none}.ds-secondary:focus-visible{outline:2px solid var(--color-action-blue,#3b82f6);outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-secondary,.ds-secondary:hover,.ds-secondary:active{transition-duration:.01ms!important;animation-duration:.01ms!important;transform:none!important}}"
+    },
+    {
+      "name": "表单输入",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "弹窗文本字段为 16px；筛选与分页保留紧凑规格。",
+      "html": "<label class=\"ds-field\">处置说明<input class=\"ds-input\" type=\"text\" placeholder=\"填写处置说明\" /></label>",
+      "css": ".ds-field{display:grid;gap:8px;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Microsoft YaHei\",sans-serif;font-size:14px;font-weight:500;color:#334155}.ds-input{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Microsoft YaHei\",sans-serif;transition:background 150ms ease-out,border-color 150ms ease-out,color 150ms ease-out,transform 150ms ease-out,box-shadow 150ms ease-out;padding:8px 12px;font-size:16px;color:var(--text-strong,#0f172a);background:#fff;border:1px solid #d1d5db;border-radius:8px;caret-color:var(--color-corporate-blue,#1e40af)}.ds-input::placeholder{color:#64748b;opacity:1}.ds-input:focus-visible{border-color:var(--color-corporate-blue,#1e40af)}.ds-input:focus-visible{outline:2px solid var(--color-action-blue,#3b82f6);outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-input,.ds-input:hover,.ds-input:active{transition-duration:.01ms!important;animation-duration:.01ms!important;transform:none!important}}"
+    },
+    {
+      "name": "侧栏导航",
+      "kind": "nav",
+      "refersTo": "nav-active",
+      "description": "白色侧栏上的企业蓝当前页；保持路由语义。",
+      "html": "<nav class=\"ds-nav\" aria-label=\"页面导航\"><a class=\"ds-nav-link\" href=\"#overview\" aria-current=\"page\">运行总览</a><a class=\"ds-nav-link\" href=\"#monitoring\">实时监控</a></nav>",
+      "css": ".ds-nav{display:grid;gap:3px;background:#fff;padding:8px}.ds-nav-link{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Microsoft YaHei\",sans-serif;transition:background 150ms ease-out,border-color 150ms ease-out,color 150ms ease-out,transform 150ms ease-out,box-shadow 150ms ease-out;display:flex;align-items:center;min-height:46px;padding:0 14px;font-size:14px;font-weight:500;text-decoration:none;color:#64748b;border-radius:8px}.ds-nav-link:hover{color:#0f172a;background:#f1f5f9;transform:translateY(-1px)}.ds-nav-link[aria-current=page]{color:#fff;background:var(--color-corporate-blue,#1e40af);box-shadow:0 1px 2px rgba(15,23,42,.06)}.ds-nav-link:active{transform:scale(.98)}.ds-nav-link:focus-visible{outline:2px solid var(--color-action-blue,#3b82f6);outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-nav-link,.ds-nav-link:hover,.ds-nav-link:active{transition-duration:.01ms!important;animation-duration:.01ms!important;transform:none!important}}"
+    },
+    {
+      "name": "成功状态",
+      "kind": "chip",
+      "refersTo": "status-success",
+      "description": "深绿文字、浅绿底与圆点并用；不依赖颜色传达状态。",
+      "html": "<span class=\"ds-status\"><span class=\"ds-status-dot\" aria-hidden=\"true\"></span>运行正常</span>",
+      "css": ".ds-status{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Microsoft YaHei\",sans-serif;font-size:12px;font-weight:500;color:#047857;border:1px solid #a7f3d0;border-radius:999px;background:#ecfdf5}.ds-status-dot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:currentColor}"
+    },
+    {
+      "name": "内容面板",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "白底、轻描边和浅阴影建立容器层级；普通内容面板不附加悬停位移。",
+      "html": "<section class=\"ds-panel\"><h2 class=\"ds-panel-title\">交通运行趋势</h2><p class=\"ds-panel-copy\">按观测窗口查看交通数据与来源说明。</p></section>",
+      "css": ".ds-panel{padding:24px;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Microsoft YaHei\",sans-serif;color:#0f172a;background:#fff;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 1px 2px rgba(15,23,42,.06)}.ds-panel-title{margin:0 0 16px;font-size:20px;font-weight:600;line-height:1.4}.ds-panel-copy{margin:0;max-width:70ch;font-size:16px;font-weight:400;line-height:1.65;color:#64748b}@media(max-width:800px){.ds-panel{padding:16px}}"
+    },
+    {
+      "name": "双向分布滚动区域",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "完整呈现当前全部 15 个站点，不截断数据；列表最高 240px、纵向内部滚动、tabIndex=0 和可访问名称。灰底辅助文字使用 #475569。",
+      "html": "<section class=\"ds-balance\"><h2 class=\"ds-balance-heading\">双向车流分布</h2><ul class=\"ds-balance-list\" tabindex=\"0\" aria-label=\"各监测点双向车流分布\"><li class=\"ds-balance-item\">按完整监测站集合呈现双向占比与观测窗口</li></ul></section>",
+      "css": ".ds-balance{padding:24px;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Microsoft YaHei\",sans-serif;background:#f1f5f9;color:#334155}.ds-balance-heading{margin:0 0 16px;font-size:14px;font-weight:600}.ds-balance-list{display:grid;gap:22px;max-height:240px;overflow-y:auto;scrollbar-width:thin;margin:0;padding:0 8px 0 0;list-style:none}.ds-balance-item{color:#475569;font-size:13px}.ds-balance-list:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}"
+    },
+    {
+      "name": "方向观测图表滚动区域",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "容器最高 420px，纵向内部滚动并可通过 Tab 聚焦。内部图表高度 Math.max(250, items.length * 32 + 48)，保留全部方向；xAxis.splitNumber=3、axisLabel.hideOverlap=true，减少小屏刻度拥挤。预览只展示容器，不生成虚构观测数据。",
+      "html": "<div class=\"ds-source-scroll\" role=\"img\" tabindex=\"0\" aria-label=\"全部监测方向观测图表，可滚动查看，精确数值可展开方向观测明细查看\"><div class=\"ds-source-chart\"><p class=\"ds-source-note\">图表按完整方向集合动态增高，精确值见方向观测明细。</p></div></div>",
+      "css": ".ds-source-scroll{max-height:420px;overflow-y:auto;scrollbar-width:thin;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,\"Microsoft YaHei\",sans-serif;background:#fff;color:#0f172a}.ds-source-chart{min-height:250px;width:100%}.ds-source-note{margin:0;padding:16px;font-size:14px;line-height:1.6;color:#64748b}.ds-source-scroll:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "清晰可信的交通工作台",
+    "overview": "默认视觉采用 Corporate Clean 企业简洁风：浅灰蓝画布、白色面板、企业蓝行动项和深色文字。视觉层次服务于监测、比较、处置与数据核对，使用轻描边、短动效和稳定的操作位置。运行总览、监控画面、趋势、排行、告警、数据导入、运行记录与数据来源共享这一套视觉规则。\n\n风格依据是用户指定的 [StyleKit Corporate Clean 中文规范](https://www.stylekit.top/api/design/corporate-clean/design.md?locale=zh)，本地原文保存在 [.stylekit-corporate-clean.zh.md](.stylekit-corporate-clean.zh.md)。本文件记录已落到代码的运营工作台适配；原文中的 1120px 页面上限、96px 区块间隔和营销式 hero 不适用于本项目。字体、颜色、形状和动效采用该风格，既有全宽布局与业务信息结构继续保留。",
+    "keyCharacteristics": [
+      "浅色默认；黑夜镭射箔作为可切换主题保留。",
+      "全宽工作区与既有响应式断点，桌面空间用于图表、表格和监控网格。",
+      "企业蓝承担主行动、链接和选中态；辅助蓝只承担焦点与局部高亮。",
+      "单一字体栈、12px 面板圆角、8px 控件圆角和两级浅阴影。",
+      "状态同时具有文字与圆点或图标；缺测、过期、加载、错误与完成状态保持明确。"
+    ],
+    "rules": [
+      {
+        "name": "The Complete Observations Rule",
+        "body": "双向分布列表与数据来源图表通过内部滚动限制占用高度，不通过截断数据改善首屏；保留当前全部 15 个站点及全部方向，后续数据数量变化仍按完整集合呈现。",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "**Do** 默认使用 corporate-clean 浅色，并尊重已保存的黑夜或白天选择。",
+      "**Do** 把浅色 token、控件与状态规则统一维护在 corporate-clean.css。",
+      "**Do** 保留全宽工作台、现有断点、数据口径和可操作信息密度。",
+      "**Do** 使用本地 Inter 与系统中文回退；正文 16px/1.65，紧凑数据标签 12–14px。",
+      "**Do** 为所有交互保持可见焦点、禁用反馈与减少动态支持。",
+      "**Do** 以深色文字、浅底和圆点或图标表达语义状态，并核对实际背景上的对比度。",
+      "**Do** 用可聚焦的内部滚动区容纳全部站点与方向，保留精确数值的访问路径。",
+      "**Do** 在浏览器存储不可用时继续允许当前会话内的主题切换和区域筛选。"
+    ],
+    "donts": [
+      "**Don't** 将参考中的 1120px 页面上限或 96px 营销区块间隔带入工作台。",
+      "**Don't** 将 laser-foil 重新标为全局默认，或清空用户保存的主题偏好。",
+      "**Don't** 在多个文件末尾堆叠互相竞争的 light 覆盖。",
+      "**Don't** 在浅色新增渐变按钮、重阴影、外部字体请求或多套主色蓝。",
+      "**Don't** 用亮绿小字直接承载浅底成功状态，或只靠颜色区分状态。",
+      "**Don't** 将设计文档更新当作构建、自动化测试或视觉验收已通过的证据。"
+    ]
+  }
+}

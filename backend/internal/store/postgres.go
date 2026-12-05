@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS raw_traffic_events (
     vehicle_count INTEGER NOT NULL CHECK (vehicle_count >= 0),
     avg_speed NUMERIC(10, 2) CHECK (avg_speed >= 0),
     source TEXT NOT NULL,
+    window_seconds INTEGER NOT NULL DEFAULT 0,
+    measurement_kind TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_raw_events_intersection_time ON raw_traffic_events (intersection_id, event_time);
@@ -79,6 +81,8 @@ CREATE TABLE IF NOT EXISTS platform_settings (
 
 // These statements upgrade databases created from the earlier migration draft.
 var postgresMigrations = []string{
+	`ALTER TABLE raw_traffic_events ADD COLUMN IF NOT EXISTS window_seconds INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE raw_traffic_events ADD COLUMN IF NOT EXISTS measurement_kind TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE alerts ADD COLUMN IF NOT EXISTS intersection_name TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE import_jobs ADD COLUMN IF NOT EXISTS progress INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE import_jobs ADD COLUMN IF NOT EXISTS error_message TEXT NOT NULL DEFAULT ''`,
@@ -124,7 +128,7 @@ func (s *Store) loadPostgres() bool {
 }
 
 func (s *Store) loadPostgresEvents() error {
-	rows, err := s.db.Query(`SELECT COALESCE(source_event_id, ''), intersection_id, event_time, vehicle_count, COALESCE(avg_speed, 0), source FROM raw_traffic_events ORDER BY event_time, id`)
+	rows, err := s.db.Query(`SELECT COALESCE(source_event_id, ''), intersection_id, event_time, vehicle_count, COALESCE(avg_speed, 0), source, window_seconds, measurement_kind FROM raw_traffic_events ORDER BY event_time, id`)
 	if err != nil {
 		return err
 	}
@@ -133,7 +137,7 @@ func (s *Store) loadPostgresEvents() error {
 	s.pgSyncedEvents = make(map[string]struct{})
 	for rows.Next() {
 		var item model.Event
-		if err := rows.Scan(&item.ID, &item.IntersectionID, &item.EventTime, &item.VehicleCount, &item.AvgSpeed, &item.Source); err != nil {
+		if err := rows.Scan(&item.ID, &item.IntersectionID, &item.EventTime, &item.VehicleCount, &item.AvgSpeed, &item.Source, &item.WindowSeconds, &item.MeasurementKind); err != nil {
 			return err
 		}
 		s.events = append(s.events, item)
@@ -433,16 +437,18 @@ func copyEvents(tx *sql.Tx, events []model.Event) error {
 		event_time TIMESTAMPTZ,
 		vehicle_count INTEGER,
 		avg_speed NUMERIC(10, 2),
-		source TEXT
+		source TEXT,
+		window_seconds INTEGER,
+		measurement_kind TEXT
 	) ON COMMIT DROP`); err != nil {
 		return err
 	}
-	statement, err := tx.Prepare(pq.CopyIn("traffic_events_stage", "source_event_id", "intersection_id", "event_time", "vehicle_count", "avg_speed", "source"))
+	statement, err := tx.Prepare(pq.CopyIn("traffic_events_stage", "source_event_id", "intersection_id", "event_time", "vehicle_count", "avg_speed", "source", "window_seconds", "measurement_kind"))
 	if err != nil {
 		return err
 	}
 	for _, event := range events {
-		if _, err := statement.Exec(event.ID, event.IntersectionID, event.EventTime, event.VehicleCount, event.AvgSpeed, event.Source); err != nil {
+		if _, err := statement.Exec(event.ID, event.IntersectionID, event.EventTime, event.VehicleCount, event.AvgSpeed, event.Source, event.WindowSeconds, event.MeasurementKind); err != nil {
 			_ = statement.Close()
 			return err
 		}
@@ -454,9 +460,14 @@ func copyEvents(tx *sql.Tx, events []model.Event) error {
 	if err := statement.Close(); err != nil {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO raw_traffic_events(source_event_id,intersection_id,event_time,vehicle_count,avg_speed,source)
-		SELECT NULLIF(source_event_id,''),intersection_id,event_time,vehicle_count,avg_speed,source FROM traffic_events_stage
-		ON CONFLICT (source, source_event_id) WHERE source_event_id IS NOT NULL DO NOTHING`)
+	_, err = tx.Exec(`INSERT INTO raw_traffic_events(source_event_id,intersection_id,event_time,vehicle_count,avg_speed,source,window_seconds,measurement_kind)
+		SELECT NULLIF(source_event_id,''),intersection_id,event_time,vehicle_count,avg_speed,source,window_seconds,measurement_kind FROM traffic_events_stage
+		ON CONFLICT (source, source_event_id) WHERE source_event_id IS NOT NULL DO UPDATE SET
+			vehicle_count=EXCLUDED.vehicle_count,
+			avg_speed=EXCLUDED.avg_speed,
+			window_seconds=EXCLUDED.window_seconds,
+			measurement_kind=EXCLUDED.measurement_kind
+		WHERE EXCLUDED.measurement_kind='raw' AND raw_traffic_events.measurement_kind <> 'raw'`)
 	return err
 }
 

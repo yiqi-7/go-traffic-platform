@@ -9,14 +9,48 @@ import (
 
 // metricEventsLocked keeps saved imports and demo history out of the active city.
 func (s *Store) metricEventsLocked() []model.Event {
-	if s.activeMetricSource == "" {
-		return s.events
-	}
-	result := make([]model.Event, 0)
+	selected := make([]model.Event, 0, len(s.events))
 	for _, e := range s.events {
-		if e.Source == s.activeMetricSource {
-			result = append(result, e)
+		if s.activeMetricSource == "" || e.Source == s.activeMetricSource {
+			if e.WindowSeconds == 0 && strings.HasPrefix(e.Source, "digitraffic-") {
+				e.WindowSeconds = 300
+			}
+			selected = append(selected, e)
 		}
+	}
+	// Raw files cover an entire station day, including unoccupied windows.
+	// A raw observation inside an hour therefore supersedes the hourly rate
+	// for that same section. Keep both in storage for provenance, but select
+	// only one coverage level for metrics and exports.
+	type coverageKey struct {
+		source, intersection string
+		hour                 int64
+	}
+	keyFor := func(e model.Event) coverageKey {
+		return coverageKey{e.Source, e.IntersectionID, e.EventTime.UTC().Truncate(time.Hour).Unix()}
+	}
+	rawHours := make(map[coverageKey]bool)
+	for _, e := range selected {
+		if e.MeasurementKind == "raw" {
+			rawHours[keyFor(e)] = true
+		}
+	}
+	coarseHours := make(map[coverageKey]bool)
+	for _, e := range selected {
+		if e.WindowSeconds >= 3600 && e.MeasurementKind != "raw" && !rawHours[keyFor(e)] {
+			coarseHours[keyFor(e)] = true
+		}
+	}
+	result := make([]model.Event, 0, len(selected))
+	for _, e := range selected {
+		key := keyFor(e)
+		if e.WindowSeconds > 0 && e.MeasurementKind != "raw" && rawHours[key] {
+			continue
+		}
+		if e.WindowSeconds > 0 && e.WindowSeconds < 3600 && e.MeasurementKind != "raw" && coarseHours[key] {
+			continue
+		}
+		result = append(result, e)
 	}
 	return result
 }
@@ -68,9 +102,9 @@ func (s *Store) RegisterIntersections(items []model.Intersection) {
 func (s *Store) AddEvents(events []model.Event) (inserted, duplicate, rejected int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	known := make(map[string]bool, len(s.events))
-	for _, e := range s.events {
-		known[e.Source+"\x00"+e.ID] = true
+	known := make(map[string]int, len(s.events))
+	for i, e := range s.events {
+		known[e.Source+"\x00"+e.ID] = i
 	}
 	locations := make(map[string]bool, len(s.intersections))
 	for _, v := range s.intersections {
@@ -82,12 +116,20 @@ func (s *Store) AddEvents(events []model.Event) (inserted, duplicate, rejected i
 			continue
 		}
 		key := e.Source + "\x00" + e.ID
-		if known[key] {
+		if index, exists := known[key]; exists {
+			if e.MeasurementKind == "raw" && s.events[index].MeasurementKind != "raw" {
+				// Official day-end vehicle records replace a previously saved
+				// rate estimate for the same source window exactly once.
+				s.events[index] = e
+				delete(s.pgSyncedEvents, eventKey(e))
+				inserted++
+				continue
+			}
 			duplicate++
 			continue
 		}
+		known[key] = len(s.events)
 		s.events = append(s.events, e)
-		known[key] = true
 		inserted++
 	}
 	s.eventRejected += int64(rejected)
